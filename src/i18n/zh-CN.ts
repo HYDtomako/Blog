@@ -296,8 +296,8 @@ export const zhCN: UiCopy = {
 	devEditor: {
 		edit: '编辑',
 		localOnly: '仅本地预览',
-		hint: '保存会写回这篇中文稿，并把标题和正文译成英文，覆盖对应的英文稿。英文页单独保存不会改中文。',
-		reloadHint: '保存成功后页面会刷新，以便预览写入稿件后的排版。',
+		hint: '保存只写回这篇中文稿，不会改对应的英文稿，也不会自动翻译。',
+		reloadHint: '保存成功后页面会刷新，以便预览刚改过的中文。',
 		titleLabel: '标题',
 		bodyLabel: '正文',
 		save: '保存',
@@ -305,12 +305,6 @@ export const zhCN: UiCopy = {
 		cancel: '取消',
 		saved: '已写入本地稿件，正在刷新…',
 		invalidTitle: '标题不能为空。',
-		missingKey:
-			'翻译需要 DEEPSEEK_API_KEY。把它写在项目根目录的 .env（见 .env.example），然后重新保存。',
-		translateAuth: 'DEEPSEEK_API_KEY 被拒绝了。检查 .env 里的钥匙后再保存。',
-		translateFailed: '翻译没有完成，中文稿和英文稿都没有写入。',
-		translateStructure: '翻译没有保持 Markdown 结构，中文稿和英文稿都没有写入。',
-		siblingWriteFailed: '中文稿已保存，但英文稿没有写成功。',
 		saveFailed: '没有写入稿件。',
 	},
 	footer: {

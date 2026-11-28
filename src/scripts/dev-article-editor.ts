@@ -1,12 +1,7 @@
 /** Browser behavior for the local article editor. Loaded only with that dev-only component. */
 
 function messageFor(root: HTMLElement, code: string): string {
-	const normalized = code === 'translate_truncated' ? 'translate_failed' : code;
-	return (
-		root.getAttribute(`data-msg-${normalized.replaceAll('_', '-')}`) ||
-		root.getAttribute('data-msg-save-failed') ||
-		''
-	);
+	return root.getAttribute(`data-msg-${code.replaceAll('_', '-')}`) || root.getAttribute('data-msg-save-failed') || '';
 }
 
 function bindEditor(root: HTMLElement) {

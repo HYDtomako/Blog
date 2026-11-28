@@ -19,11 +19,6 @@ const { file, title, body, copy } = Astro.props;
 	data-file={file}
 	data-endpoint={withBase(DEV_ARTICLE_ROUTE)}
 	data-msg-invalid-title={copy.invalidTitle}
-	data-msg-missing-api-key={copy.missingKey}
-	data-msg-translate-auth={copy.translateAuth}
-	data-msg-translate-failed={copy.translateFailed}
-	data-msg-translate-structure={copy.translateStructure}
-	data-msg-sibling-write-failed={copy.siblingWriteFailed}
 	data-msg-save-failed={copy.saveFailed}
 	data-msg-saved={copy.saved}
 >

@@ -3,7 +3,6 @@ import type { AstroIntegration } from 'astro';
 import { siteRoot } from '../../site.config.mjs';
 import { articleSavePath, handleDevArticleRequest } from '../lib/dev-article-server.ts';
 import { projectContentRoot } from '../lib/dev-article-manuscript.ts';
-import { readTranslateConfig, translateZhManuscript } from '../lib/dev-article-translate.ts';
 
 const stubPath = fileURLToPath(new URL('../components/DevArticleEditorStub.astro', import.meta.url));
 
@@ -33,10 +32,6 @@ export function devArticleEditor(): AstroIntegration {
 					void handleDevArticleRequest(req, res, {
 						route,
 						contentRoot,
-						translate: (input) => {
-							const config = readTranslateConfig(siteRoot);
-							return translateZhManuscript(input, config);
-						},
 					})
 						.then((handled) => {
 							if (!handled) next();

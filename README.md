@@ -52,7 +52,7 @@ npm run verify          # 缺页面或接口不符合约定时会失败
 只要配置了 `ask.askUrl`，`npm run verify` 就要求 `/ask` 页面带上 Turnstile 组件，因此正式构建需要
 在环境变量里提供 `PUBLIC_TURNSTILE_SITE_KEY`，见 [Live Ask](#可选live-ask)。
 
-本地预览（`npm run dev`）里，博客和随笔正文页可以改标题和正文：打开一篇文章或随笔，点标题上方的「编辑」，保存后写回 `content/articles` 或 `content/notes` 里对应语言的 Markdown，页面随后刷新。保存中文稿时，标题和正文会译成英文并覆盖对应的英文稿；只保存英文稿不会改中文，也不会译回中文。再次保存中文会重新覆盖英文。翻译使用 DeepSeek，把 `DEEPSEEK_API_KEY` 写在项目根目录的 `.env`（样例见 `.env.example`，不要提交钥匙）。编辑入口和写入接口不会进入 `astro build` 的产物，也不会自动提交或部署。
+本地预览（`npm run dev`）里，博客和随笔正文页可以改标题和正文：打开一篇文章或随笔，点标题上方的「编辑」，保存后只写回这篇稿子自己的 Markdown（`content/articles` 或 `content/notes` 里对应语言的文件），页面随后刷新。保存中文稿不会改英文稿，保存英文稿不会改中文稿，也不会自动翻译。编辑入口和写入接口不会进入 `astro build` 的产物，也不会自动提交或部署。
 
 ## 改成你自己的站点
 

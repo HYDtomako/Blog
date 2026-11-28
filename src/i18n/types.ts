@@ -301,11 +301,6 @@ export type UiCopy = {
 		cancel: string;
 		saved: string;
 		invalidTitle: string;
-		missingKey: string;
-		translateAuth: string;
-		translateFailed: string;
-		translateStructure: string;
-		siblingWriteFailed: string;
 		saveFailed: string;
 	};
 	footer: {

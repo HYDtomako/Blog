@@ -1,6 +1,5 @@
 import type { Readable } from 'node:stream';
-import { ArticleEditError } from './dev-article-markdown.ts';
-import { saveManuscript, type ManuscriptTranslator } from './dev-article-manuscript.ts';
+import { ArticleEditError, saveManuscript } from './dev-article-manuscript.ts';
 import { isLoopbackAddress } from './dev-article-route.ts';
 
 export { DEV_ARTICLE_ROUTE, articleSavePath, isLoopbackAddress } from './dev-article-route.ts';
@@ -13,12 +12,6 @@ const STATUS: Record<string, number> = {
 	missing_frontmatter: 400,
 	too_large: 413,
 	not_local: 403,
-	missing_api_key: 409,
-	translate_auth: 502,
-	translate_failed: 502,
-	translate_truncated: 502,
-	translate_structure: 422,
-	sibling_write_failed: 500,
 	write_failed: 500,
 };
 
@@ -75,7 +68,7 @@ function readBody(req: Readable, limit: number): Promise<string> {
 export async function handleDevArticleRequest(
 	req: NodeRequest,
 	res: NodeResponse,
-	options: { route: string; contentRoot: string; translate: ManuscriptTranslator },
+	options: { route: string; contentRoot: string },
 ): Promise<boolean> {
 	const pathname = (req.url ?? '').split('?')[0].replace(/\/$/, '') || '/';
 	if (pathname !== options.route) return false;
@@ -100,11 +93,11 @@ export async function handleDevArticleRequest(
 			send(res, 400, { code: 'invalid_request' });
 			return true;
 		}
-		const result = await saveManuscript(
+		await saveManuscript(
 			{ file: parsed.file, title: parsed.title, body: parsed.body },
-			{ contentRoot: options.contentRoot, translate: options.translate },
+			{ contentRoot: options.contentRoot },
 		);
-		send(res, 200, { ok: true, translated: result.translated });
+		send(res, 200, { ok: true });
 	} catch (error) {
 		const code = error instanceof ArticleEditError ? error.code : 'write_failed';
 		if (error instanceof SyntaxError) {

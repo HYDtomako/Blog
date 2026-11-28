@@ -54,7 +54,7 @@ npm run verify          # fails when a public surface is missing or off-contract
 so a release build needs `PUBLIC_TURNSTILE_SITE_KEY` in the environment — see
 [Live Ask](#optional-live-ask).
 
-In the local preview (`npm run dev`), article and note pages can edit the title and body. Open a post or a note, choose Edit above the title, and save. The change is written back to that locale's Markdown file under `content/articles` or `content/notes`, then the page reloads. Saving a Chinese manuscript translates the title and body into English and overwrites the English sibling. Saving an English manuscript does not change the Chinese file and does not translate it back. Saving Chinese again overwrites the English translation. Translation uses DeepSeek: put `DEEPSEEK_API_KEY` in `.env` at the project root (see `.env.example`; do not commit the key). The edit control and the write endpoint are absent from `astro build` output, and saving does not commit or deploy.
+In the local preview (`npm run dev`), article and note pages can edit the title and body. Open a post or a note, choose Edit above the title, and save. The change is written back only to that locale's Markdown file under `content/articles` or `content/notes`, then the page reloads. Saving a Chinese manuscript does not change the English file. Saving an English manuscript does not change the Chinese file. Nothing is translated automatically. The edit control and the write endpoint are absent from `astro build` output, and saving does not commit or deploy.
 
 ## Make it yours
 

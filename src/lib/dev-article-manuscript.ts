@@ -1,15 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { siteConfig, siteRoot } from '../../site.config.mjs';
-import { ArticleEditError } from './dev-article-markdown.ts';
 
 const MANUSCRIPT_REL = /^(articles|notes)\/(zh-CN|en)\/[^/\\]+\.md$/;
 
-export type ManuscriptTranslator = (input: { title: string; body: string }) => Promise<{
-	title: string;
-	body: string;
-}>;
+export class ArticleEditError extends Error {
+	code: string;
+
+	constructor(code: string) {
+		super(code);
+		this.name = 'ArticleEditError';
+		this.code = code;
+	}
+}
 
 export function projectContentRoot(projectRoot = siteRoot): string {
 	return path.resolve(projectRoot, siteConfig.contentRoot);
@@ -17,18 +21,6 @@ export function projectContentRoot(projectRoot = siteRoot): string {
 
 export function isManuscriptRel(rel: string): boolean {
 	return MANUSCRIPT_REL.test(rel);
-}
-
-export function manuscriptLocale(rel: string): 'zh-CN' | 'en' {
-	if (rel.startsWith('articles/zh-CN/') || rel.startsWith('notes/zh-CN/')) return 'zh-CN';
-	if (rel.startsWith('articles/en/') || rel.startsWith('notes/en/')) return 'en';
-	throw new ArticleEditError('not_article');
-}
-
-/** English file for a Chinese manuscript. English manuscripts have no sibling write. */
-export function englishSiblingRel(rel: string): string | null {
-	if (manuscriptLocale(rel) !== 'zh-CN') return null;
-	return rel.replace('/zh-CN/', '/en/');
 }
 
 export function resolveManuscriptPath(contentRoot: string, rel: string): string {
@@ -158,23 +150,15 @@ async function writeAtomic(file: string, contents: string) {
 	}
 }
 
-function assertTranslatedTitle(title: string) {
-	const cleaned = title.trim();
-	if (!cleaned || cleaned.length > 300 || /[\n\r]/.test(cleaned)) {
-		throw new ArticleEditError('translate_failed');
-	}
-	return cleaned;
-}
-
 /**
- * Write the edited title and body back to the manuscript.
- * A Chinese save translates first and also overwrites the English sibling.
- * An English save never reads or writes the Chinese file.
+ * Write the edited title and body back to that locale's manuscript only.
+ * A Chinese save does not read or write the English file, and an English save
+ * does not read or write the Chinese file.
  */
 export async function saveManuscript(
 	input: { file: string; title: string; body: string },
-	options: { contentRoot: string; translate?: ManuscriptTranslator },
-): Promise<{ translated: boolean }> {
+	options: { contentRoot: string },
+): Promise<void> {
 	if (typeof input.body !== 'string' || input.body.length > 200_000) {
 		throw new ArticleEditError('too_large');
 	}
@@ -185,38 +169,5 @@ export async function saveManuscript(
 	yamlScalar(title);
 	const nextBody = normalizeBody(input.body);
 	const next = composeManuscript(replaceTitle(current.frontmatter, title), nextBody);
-	const locale = manuscriptLocale(input.file);
-
-	if (locale === 'en') {
-		await writeAtomic(abs, next);
-		return { translated: false };
-	}
-
-	if (!options.translate) throw new ArticleEditError('missing_api_key');
-	const translated = await options.translate({ title, body: nextBody });
-	const translatedTitle = assertTranslatedTitle(translated.title);
-	if (typeof translated.body !== 'string' || translated.body.length > 200_000) {
-		throw new ArticleEditError('translate_failed');
-	}
-	const siblingRel = englishSiblingRel(input.file);
-	if (!siblingRel) throw new ArticleEditError('not_article');
-	const siblingAbs = resolveManuscriptPath(options.contentRoot, siblingRel);
-	let siblingFrontmatter = current.frontmatter;
-	if (existsSync(siblingAbs)) {
-		siblingFrontmatter = parseManuscript(await readFile(siblingAbs, 'utf8')).frontmatter;
-	} else {
-		await mkdir(path.dirname(siblingAbs), { recursive: true });
-	}
-	const siblingNext = composeManuscript(
-		replaceTitle(siblingFrontmatter, translatedTitle),
-		translated.body,
-	);
 	await writeAtomic(abs, next);
-	try {
-		await writeAtomic(siblingAbs, siblingNext);
-	} catch (error) {
-		if (error instanceof ArticleEditError) throw error;
-		throw new ArticleEditError('sibling_write_failed');
-	}
-	return { translated: true };
 }

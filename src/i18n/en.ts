@@ -300,7 +300,7 @@ export const en: UiCopy = {
 	devEditor: {
 		edit: 'Edit',
 		localOnly: 'Local preview only',
-		hint: 'Saving writes this English manuscript only. It does not change the Chinese file or translate it back into Chinese.',
+		hint: 'Saving writes this English manuscript only. It does not change the Chinese file.',
 		reloadHint: 'After a successful save the page reloads so the preview matches the file.',
 		titleLabel: 'Title',
 		bodyLabel: 'Body',
@@ -309,12 +309,6 @@ export const en: UiCopy = {
 		cancel: 'Cancel',
 		saved: 'Saved to the local manuscript. Reloading…',
 		invalidTitle: 'The title cannot be empty.',
-		missingKey:
-			'Translation needs DEEPSEEK_API_KEY. Put it in .env at the project root (see .env.example), then save again.',
-		translateAuth: 'DEEPSEEK_API_KEY was rejected. Check the key in .env, then save again.',
-		translateFailed: 'Translation did not finish, so neither manuscript was written.',
-		translateStructure: 'The translation did not preserve Markdown structure, so neither manuscript was written.',
-		siblingWriteFailed: 'The Chinese manuscript was saved, but the English file could not be written.',
 		saveFailed: 'Nothing was written.',
 	},
 	footer: {
