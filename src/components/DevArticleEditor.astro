@@ -1,0 +1,162 @@
+---
+import type { UiCopy } from '../i18n/types';
+import { withBase } from '../lib/paths';
+import { DEV_ARTICLE_ROUTE } from '../lib/dev-article-route';
+
+interface Props {
+	file: string;
+	title: string;
+	body: string;
+	copy: UiCopy['devEditor'];
+}
+
+const { file, title, body, copy } = Astro.props;
+---
+
+<div
+	class="dev-article-editor"
+	data-dev-article-editor
+	data-file={file}
+	data-endpoint={withBase(DEV_ARTICLE_ROUTE)}
+	data-msg-invalid-title={copy.invalidTitle}
+	data-msg-missing-api-key={copy.missingKey}
+	data-msg-translate-auth={copy.translateAuth}
+	data-msg-translate-failed={copy.translateFailed}
+	data-msg-translate-structure={copy.translateStructure}
+	data-msg-sibling-write-failed={copy.siblingWriteFailed}
+	data-msg-save-failed={copy.saveFailed}
+	data-msg-saved={copy.saved}
+>
+	<button type="button" class="dev-article-editor-open" data-editor-open>{copy.edit}</button>
+	<form class="dev-article-editor-panel" data-editor-panel hidden>
+		<p class="dev-article-editor-kicker">{copy.localOnly}</p>
+		<p class="dev-article-editor-hint">{copy.hint}</p>
+		<p class="dev-article-editor-hint">{copy.reloadHint}</p>
+		<label class="dev-article-editor-field">
+			<span>{copy.titleLabel}</span>
+			<textarea data-editor-title name="title" rows="2" maxlength="300" required autocomplete="off">{title}</textarea>
+		</label>
+		<label class="dev-article-editor-field">
+			<span>{copy.bodyLabel}</span>
+			<textarea data-editor-body name="body" spellcheck="true">{body}</textarea>
+		</label>
+		<div class="dev-article-editor-actions">
+			<button type="submit" class="btn btn-solid" data-editor-save data-saving={copy.saving}>{copy.save}</button>
+			<button type="button" class="btn btn-ghost" data-editor-cancel>{copy.cancel}</button>
+		</div>
+		<p class="dev-article-editor-status" data-editor-status role="status" aria-live="polite"></p>
+	</form>
+</div>
+
+<script>
+	import { initDevArticleEditors } from '../scripts/dev-article-editor';
+	initDevArticleEditors();
+</script>
+
+<style is:global>
+	.dev-article-editor {
+		display: flex;
+		justify-content: flex-end;
+		margin: 2px 0 0;
+	}
+	.dev-article-editor.is-open {
+		display: block;
+		margin-top: 8px;
+	}
+	.dev-article-editor-open {
+		font-family: var(--mono);
+		font-size: 12px;
+		letter-spacing: 0.04em;
+		color: var(--muted);
+		background: transparent;
+		border: 1px solid var(--line);
+		border-radius: var(--r);
+		padding: 4px 10px;
+		cursor: pointer;
+	}
+	.dev-article-editor-open:hover,
+	.dev-article-editor-open:focus-visible {
+		color: var(--ink);
+		border-color: var(--ink);
+	}
+	.dev-article-editor-panel {
+		margin-top: 14px;
+		padding-top: 14px;
+		border-top: 1px solid var(--line);
+	}
+	.dev-article-editor-kicker,
+	.dev-article-editor-hint,
+	.dev-article-editor-field span,
+	.dev-article-editor-status {
+		font-family: var(--mono);
+		font-size: 12px;
+		line-height: 1.5;
+		color: var(--faint);
+	}
+	.dev-article-editor-kicker {
+		margin: 0 0 6px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.dev-article-editor-hint {
+		margin: 0 0 8px;
+		max-width: 68ch;
+	}
+	.dev-article-editor-field {
+		display: block;
+		margin-top: 14px;
+	}
+	.dev-article-editor-field span {
+		display: block;
+		margin-bottom: 6px;
+	}
+	.dev-article-editor-field input,
+	.dev-article-editor-field textarea {
+		width: 100%;
+		color: var(--ink);
+		background: var(--field);
+		border: 1px solid var(--line);
+		border-radius: var(--r);
+		padding: 10px 12px;
+	}
+	.dev-article-editor-field textarea:not([data-editor-title]) {
+		min-height: 24rem;
+		resize: vertical;
+		font-family: var(--mono);
+		font-size: 13.5px;
+		line-height: 1.65;
+	}
+	.dev-article-editor-field textarea[data-editor-title] {
+		min-height: 0;
+		resize: none;
+		font-family: var(--serif);
+		font-size: clamp(1.35rem, 2.4vw, 1.85rem);
+		line-height: 1.3;
+		font-weight: 600;
+	}
+	.dev-article-editor-field textarea[data-editor-title]:focus-visible,
+	.dev-article-editor-field input:focus-visible,
+	.dev-article-editor-field textarea:focus-visible,
+	.dev-article-editor-open:focus-visible,
+	.dev-article-editor-actions .btn:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.dev-article-editor-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-top: 14px;
+	}
+	.dev-article-editor-status {
+		min-height: 1.5em;
+		margin: 10px 0 0;
+		color: var(--ink);
+	}
+	.page-article.is-dev-editing .article-title,
+	.page-article.is-dev-editing .article-layout,
+	.page-article.is-dev-editing .article-foot,
+	.page-article.is-dev-editing .article-divider {
+		display: none;
+	}
+</style>

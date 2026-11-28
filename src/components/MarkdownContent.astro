@@ -18,6 +18,7 @@ import { extractTocFromMarkdown, shouldShowToc } from '../lib/article-toc';
 import { withBase } from '../lib/paths';
 import { getArticles, getPublicProfile, topicSlug } from '../lib/public-data';
 import { localeFromPath, localizedHref } from '../lib/locale';
+import { loadEditorManuscript } from '../lib/dev-article-manuscript';
 
 const locale = localeFromPath(Astro.url.pathname);
 const copy = getSiteCopy(locale);
@@ -53,6 +54,19 @@ const tocItems =
 		? extractTocFromMarkdown(entry.body ?? '')
 		: [];
 const showToc = shouldShowToc(tocItems);
+
+// The editor module is imported only while `astro dev` is running. Production builds
+// also alias this component to an empty stub, so the edit UI cannot ship in `dist`.
+const DevArticleEditor = import.meta.env.DEV
+	? (await import('./DevArticleEditor.astro')).default
+	: null;
+const editorManuscript =
+	DevArticleEditor && (contentType === 'article' || contentType === 'note')
+		? loadEditorManuscript({
+				id: entry.id,
+				filePath: 'filePath' in entry && typeof entry.filePath === 'string' ? entry.filePath : undefined,
+			})
+		: null;
 ---
 {contentType === 'note' ? (
   <article class="wrap page page-article">
@@ -62,6 +76,9 @@ const showToc = shouldShowToc(tocItems);
     </nav>
 
     <header class="article-heading">
+      {DevArticleEditor && editorManuscript && (
+        <DevArticleEditor file={editorManuscript.file} title={editorManuscript.title} body={editorManuscript.body} copy={UI.devEditor} />
+      )}
       <h1 id="_top" class="display article-title">{title}</h1>
       <div class="meta-bar article-meta">
         <span class="who">{publicProfile.name}</span>
@@ -113,6 +130,9 @@ const showToc = shouldShowToc(tocItems);
 
     <header class="article-heading">
       {series && <p class="eyebrow">{seriesName(series, locale)}</p>}
+      {DevArticleEditor && editorManuscript && (
+        <DevArticleEditor file={editorManuscript.file} title={editorManuscript.title} body={editorManuscript.body} copy={UI.devEditor} />
+      )}
       <h1 id="_top" class="display article-title">{title}</h1>
       <div class="meta-bar article-meta">
         <span class="who">{publicProfile.name}</span>

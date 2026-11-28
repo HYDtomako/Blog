@@ -9,6 +9,7 @@ import { awpDiscoveryGate } from './scripts/awp-discovery-gate.mjs';
 import { remarkObsidianAssets } from './src/markdown/remark-obsidian-assets.mjs';
 import { remarkProfileLinks } from './src/markdown/remark-profile-links.mjs';
 import { astroBaseFromSite } from './src/lib/paths.ts';
+import { devArticleEditor } from './src/integrations/dev-article-editor.ts';
 
 /** @type {string} */
 const defaultLocaleId = siteConfig.locales.default;
@@ -91,5 +92,6 @@ export default defineConfig({
 				},
 			],
 		}),
+		devArticleEditor(),
 	],
 });

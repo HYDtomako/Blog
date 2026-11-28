@@ -288,6 +288,26 @@ export type UiCopy = {
 		errorTitle: string;
 		errors: Record<LinksErrorCode, string>;
 	};
+	/** Local `astro dev` article editor. Omitted from production HTML. */
+	devEditor: {
+		edit: string;
+		localOnly: string;
+		hint: string;
+		reloadHint: string;
+		titleLabel: string;
+		bodyLabel: string;
+		save: string;
+		saving: string;
+		cancel: string;
+		saved: string;
+		invalidTitle: string;
+		missingKey: string;
+		translateAuth: string;
+		translateFailed: string;
+		translateStructure: string;
+		siblingWriteFailed: string;
+		saveFailed: string;
+	};
 	footer: {
 		content: string;
 		site: string;

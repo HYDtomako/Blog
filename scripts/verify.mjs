@@ -15,6 +15,7 @@ import {
 import { isAwpDiscoveryEnabled } from '../src/lib/awp-manifest.ts';
 import { resolvePublicCapabilities, siteConfigToCapabilitiesInput } from '../src/lib/public-capabilities.ts';
 import { PUBLIC_SURFACES } from '../src/lib/public-surfaces.ts';
+import { findDevEditorLeaks } from './dev-editor-build-guard.mjs';
 
 const distRoot = siteConfig.outDir;
 const defaultLocale = siteConfig.locales.default;
@@ -284,6 +285,12 @@ try {
 	}
 } catch (error) {
 	failures.push(`Reading progress verification failed: ${error.message}`);
+}
+
+try {
+	failures.push(...(await findDevEditorLeaks(distRoot)));
+} catch (error) {
+	failures.push(`Local article editor leak check failed: ${error.message}`);
 }
 
 if (failures.length > 0) {

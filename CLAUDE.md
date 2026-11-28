@@ -15,6 +15,13 @@ npm run verify
 `npm run verify` fails when `/ask` ships without its Turnstile widget, so the build needs the public
 site key (`PUBLIC_TURNSTILE_SITE_KEY` in the environment, or a gitignored `.env.production`).
 
+`astro dev` can edit a writing or notes article in place (title and body) and write the local
+markdown file. The control is `import.meta.env.DEV` only, and `astro build` aliases the editor
+component to an empty stub; `npm run verify` fails if `dist/` contains `data-dev-article-editor`
+or `/api/dev/article`. A Chinese save also translates the title and body into the English sibling
+via `DEEPSEEK_API_KEY` in gitignored `.env` (see `.env.example`). An English save does not touch
+the Chinese file. Saving does not commit, open a PR, or deploy.
+
 `npm run build` starts with `npm run sync:github`, which refreshes the GitHub contribution
 snapshot (`content/github-activity.json`, rendered by `src/components/GitHubActivity.astro`) and
 the `stars` field of matching `content/projects/<locale>/*.yaml` entries from
