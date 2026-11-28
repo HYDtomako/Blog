@@ -2,11 +2,13 @@
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import ArticleCards from '../ArticleCards.astro';
 import ListStage from '../ListStage.astro';
+import ScrollWaterBall from '../ScrollWaterBall.astro';
 import WritingPagination from '../WritingPagination.astro';
 import { collectionTags } from '../../lib/list-pages';
 import { getNotes, type PublicDocEntry } from '../../lib/public-data';
 import { localeFromPath, localizedHref } from '../../lib/locale';
 import { getSiteCopy } from '../../lib/site-copy';
+import { siteConfig } from '../../../site.config.mjs';
 
 interface Props {
 	notes: PublicDocEntry[];
@@ -46,4 +48,5 @@ const notesSummary = `${UI.notes.indexLede} ${UI.notes.articleCountSuffix(totalN
 			<WritingPagination collection="notes" pageNumber={pageNumber} pageCount={pageCount} />
 		</ListStage>
 	</div>
+	{siteConfig.readingProgress?.enabled && <ScrollWaterBall />}
 </StarlightPage>

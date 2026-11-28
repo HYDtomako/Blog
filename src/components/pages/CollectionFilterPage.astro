@@ -2,12 +2,14 @@
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import ArticleCards from '../ArticleCards.astro';
 import ListStage from '../ListStage.astro';
+import ScrollWaterBall from '../ScrollWaterBall.astro';
 import WritingPagination from '../WritingPagination.astro';
 import type { CollectionTag, ListCollection } from '../../lib/list-pages';
 import type { PublicDocEntry } from '../../lib/public-data';
 import { breadcrumbJsonLd, collectionPageJsonLd, docPath } from '../../lib/public-data';
 import { localeFromPath, localizedHref, localizedSitePath } from '../../lib/locale';
 import { getSiteCopy } from '../../lib/site-copy';
+import { siteConfig } from '../../../site.config.mjs';
 
 interface Props {
 	collection: ListCollection;
@@ -84,4 +86,5 @@ const structuredData = [
 			<WritingPagination collection={collection} pageNumber={pageNumber} pageCount={pageCount} tagSlug={tag.slug} />
 		</ListStage>
 	</div>
+	{siteConfig.readingProgress?.enabled && <ScrollWaterBall />}
 </StarlightPage>
