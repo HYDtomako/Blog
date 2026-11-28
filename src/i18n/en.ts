@@ -76,6 +76,9 @@ export const en: UiCopy = {
 		indexDescription: 'Short notes: study records, fragments from practice, and ideas.',
 		indexLede: 'Short records that do not need to become articles.',
 		articleCountSuffix: (n) => `${n} in total.`,
+		paginationAria: 'Notes pagination',
+		pageCrumb: (n) => `Page ${n}`,
+		pageProgress: (page, total) => `Page ${page} / ${total}`,
 	},
 	writing: {
 		label: 'Blog',
@@ -139,6 +142,11 @@ export const en: UiCopy = {
 		activityAria: 'GitHub contribution activity graph',
 		projectShotAlt: (title) => `${title} screenshot`,
 		courseCoverAltTitle: (title) => `${title} course cover`,
+	},
+	tags: {
+		heading: 'Tags',
+		writingCount: (name, n) => `Tag ${name} · ${n} ${n === 1 ? 'article' : 'articles'}.`,
+		notesCount: (name, n) => `Tag ${name} · ${n} ${n === 1 ? 'note' : 'notes'}.`,
 	},
 	topics: {
 		label: 'Topics',

@@ -1,5 +1,5 @@
 import { getCollection } from 'astro:content';
-import { ARTICLE_PAGE_SIZE } from './articles';
+import { collectionTags, entriesWithTag, pageCount, type ListCollection } from './list-pages';
 import { DEFAULT_LOCALE, localePath, stripLocalePrefix } from './locale';
 import { entryLocale, topicSlug } from './public-data';
 import { SERIES_ORDER_BY_LOCALE } from './series.mjs';
@@ -14,6 +14,21 @@ function logicalPath(id: string) {
 	return stripLocalePrefix(`/${id}`);
 }
 
+function addCollectionTagPaths(
+	paths: Set<string>,
+	entries: Parameters<typeof collectionTags>[0],
+	collection: ListCollection,
+	locale: string,
+) {
+	for (const tag of collectionTags(entries, locale)) {
+		paths.add(`/${collection}/tags/${tag.slug}/`);
+		const matched = entriesWithTag(entries, tag.slug, locale).length;
+		for (let page = 2; page <= pageCount(matched); page += 1) {
+			paths.add(`/${collection}/tags/${tag.slug}/page/${page}/`);
+		}
+	}
+}
+
 async function computeLocalePaths(locale: string): Promise<Set<string>> {
 	const paths = new Set(HUB_PATHS);
 	const docs = await getCollection('docs');
@@ -22,12 +37,18 @@ async function computeLocalePaths(locale: string): Promise<Set<string>> {
 	for (const entry of own) paths.add(`${logicalPath(entry.id)}/`);
 
 	const articles = own.filter((entry) => entry.data.contentType === 'article');
+	const notes = own.filter((entry) => entry.data.contentType === 'note');
 	for (const article of articles) {
 		for (const tag of article.data.tags) paths.add(`/topics/${topicSlug(tag, locale)}/`);
 	}
-	for (let page = 2; page <= Math.ceil(articles.length / ARTICLE_PAGE_SIZE); page += 1) {
+	for (let page = 2; page <= pageCount(articles.length); page += 1) {
 		paths.add(`/writing/page/${page}/`);
 	}
+	for (let page = 2; page <= pageCount(notes.length); page += 1) {
+		paths.add(`/notes/page/${page}/`);
+	}
+	addCollectionTagPaths(paths, articles, 'writing', locale);
+	addCollectionTagPaths(paths, notes, 'notes', locale);
 	for (const series of SERIES_ORDER_BY_LOCALE[locale] ?? []) paths.add(`/writing/${series}/`);
 
 	if (locale !== DEFAULT_LOCALE) {

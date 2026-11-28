@@ -74,6 +74,9 @@ export type UiCopy = {
 		indexDescription: string;
 		indexLede: string;
 		articleCountSuffix: (n: number) => string;
+		paginationAria: string;
+		pageCrumb: (n: number) => string;
+		pageProgress: (page: number, total: number) => string;
 	};
 	writing: {
 		label: string;
@@ -135,6 +138,11 @@ export type UiCopy = {
 		activityAria: string;
 		projectShotAlt: (title: string) => string;
 		courseCoverAltTitle: (title: string) => string;
+	};
+	tags: {
+		heading: string;
+		writingCount: (name: string, n: number) => string;
+		notesCount: (name: string, n: number) => string;
 	};
 	topics: {
 		label: string;

@@ -1,23 +1,85 @@
-import { ARTICLE_PAGE_SIZE, getArticlePageCount, getSeriesEntries, seriesNumber, seriesOrder } from './articles';
+import { getSeriesEntries, seriesNumber, seriesOrder } from './articles';
+import {
+	collectionTags,
+	entriesWithTag,
+	overflowPageRoutes,
+	pageCount,
+	slicePage,
+	type ListCollection,
+} from './list-pages';
 import { DEFAULT_LOCALE } from './locale';
-import { getAnswers, getArticles, getTopics } from './public-data';
+import { getAnswers, getArticles, getNotes, getTopics } from './public-data';
 
 /** Archive pages 2…n of a locale's article feed. */
 export async function articlePagePaths(locale: string = DEFAULT_LOCALE) {
 	const articles = await getArticles(locale);
-	const pageCount = getArticlePageCount(articles.length);
-	return Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) => {
-		const pageNumber = index + 2;
+	return overflowPageRoutes(articles).map((page) => ({
+		params: { page: page.page },
+		props: {
+			articles: page.items,
+			pageNumber: page.pageNumber,
+			pageCount: page.pageCount,
+			totalArticles: page.total,
+		},
+	}));
+}
+
+async function collectionEntries(collection: ListCollection, locale: string) {
+	return collection === 'writing' ? getArticles(locale) : getNotes(locale);
+}
+
+/** Page 1 of each tag that appears in a locale's writing or notes collection. */
+export async function collectionTagIndexPaths(collection: ListCollection, locale: string = DEFAULT_LOCALE) {
+	const entries = await collectionEntries(collection, locale);
+	const tags = collectionTags(entries, locale);
+	return tags.map((tag) => {
+		const matched = entriesWithTag(entries, tag.slug, locale);
 		return {
-			params: { page: String(pageNumber) },
+			params: { tag: tag.slug },
 			props: {
-				articles: articles.slice((pageNumber - 1) * ARTICLE_PAGE_SIZE, pageNumber * ARTICLE_PAGE_SIZE),
-				pageNumber,
-				pageCount,
-				totalArticles: articles.length,
+				tag,
+				tags,
+				entries: slicePage(matched, 1),
+				pageNumber: 1,
+				pageCount: pageCount(matched.length),
+				total: matched.length,
 			},
 		};
 	});
+}
+
+/** Pages 2…n of a collection tag filter. Empty when the tag has at most one page. */
+export async function collectionTagOverflowPaths(collection: ListCollection, locale: string = DEFAULT_LOCALE) {
+	const entries = await collectionEntries(collection, locale);
+	const tags = collectionTags(entries, locale);
+	return tags.flatMap((tag) => {
+		const matched = entriesWithTag(entries, tag.slug, locale);
+		return overflowPageRoutes(matched).map((page) => ({
+			params: { tag: tag.slug, page: page.page },
+			props: {
+				tag,
+				tags: tags,
+				entries: page.items,
+				pageNumber: page.pageNumber,
+				pageCount: page.pageCount,
+				total: page.total,
+			},
+		}));
+	});
+}
+
+/** Archive pages 2…n of a locale's notes feed. */
+export async function notePagePaths(locale: string = DEFAULT_LOCALE) {
+	const notes = await getNotes(locale);
+	return overflowPageRoutes(notes).map((page) => ({
+		params: { page: page.page },
+		props: {
+			notes: page.items,
+			pageNumber: page.pageNumber,
+			pageCount: page.pageCount,
+			totalNotes: page.total,
+		},
+	}));
 }
 
 /**
