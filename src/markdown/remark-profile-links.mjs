@@ -1,9 +1,10 @@
 import { visit } from 'unist-util-visit';
+import { withBase } from '../lib/paths.ts';
 
 /**
  * Link presentation for the public profile resume (`profile/<locale>/resume.md`):
  * a list whose items are single links renders as the bordered icon chips used under
- * Social Networks, and links pointing at an image file open in a new tab so a photo
+ * Social Networks. Local photos open in the viewer and fall back to a new tab, so a photo
  * never replaces the page. Scoped to the resume, so link lists in articles, notes,
  * and answers keep their plain list styling.
  */
@@ -92,29 +93,53 @@ const photoIcon = strokeIcon(
 	'<rect x="3" y="4.5" width="18" height="15" rx="2.5" /><circle cx="8.6" cy="10" r="1.6" /><path d="M4 16.6l5-4.6 4 3.6 3-2.6 4 3.6" />',
 );
 
-function photoChip(link) {
-	return `<a class="photo-link" href="${escapeHtml(link.url)}" target="_blank" rel="noreferrer">${photoIcon}<span>${escapeHtml(link.label)}</span></a>`;
+function photoChip(link, base) {
+	const opensViewer = localPhoto(link.url);
+	const url = escapeHtml(opensViewer ? withBase(link.url, base) : link.url);
+	const caption = escapeHtml(link.label);
+	const viewer = opensViewer ? ` data-about-photo data-photo-title="${caption}"` : '';
+	return `<a class="photo-link" href="${url}" target="_blank" rel="noreferrer"${viewer}>${photoIcon}<span>${caption}</span></a>`;
 }
 
-export function remarkProfileLinks() {
+function localPhoto(url) {
+	return url.startsWith('/asset/') && imageFile.test(url);
+}
+
+function photoPreview(link, base) {
+	const url = escapeHtml(withBase(link.url, base));
+	const caption = escapeHtml(link.label);
+	return `<a class="about-photo-preview" href="${url}" target="_blank" rel="noreferrer" data-about-photo data-photo-title="${caption}">
+		<span class="about-photo-image"><img src="${url}" alt="" width="480" height="360" loading="lazy" decoding="async"></span>
+		<span class="about-photo-caption">${caption}<span aria-hidden="true">↗</span></span>
+	</a>`;
+}
+
+export function remarkProfileLinks(base = '/') {
 	return (tree, file) => {
 		if (!resumeFile.test(file?.path ?? '')) return;
 
 		visit(tree, 'list', (node, index, parent) => {
 			if (index === undefined || !parent) return;
 			const links = node.children.map(singleLink);
-			if (links.some((link) => !link)) return;
-			parent.children[index] = {
-				type: 'html',
-				value: `<div class="social-links">${links.map(chip).join('')}</div>`,
-			};
+			if (!links.length || links.some((link) => !link)) return;
+			if (links.every((link) => link.label && localPhoto(link.url))) {
+				parent.children[index] = {
+					type: 'html',
+					value: `<div class="about-photo-gallery">${links.map((link) => photoPreview(link, base)).join('')}</div>`,
+				};
+			} else if (links.every((link) => !imageFile.test(link.url))) {
+				parent.children[index] = {
+					type: 'html',
+					value: `<div class="social-links">${links.map(chip).join('')}</div>`,
+				};
+			}
 		});
 
 		visit(tree, 'link', (node, index, parent) => {
 			if (!imageFile.test(node.url)) return;
 			const link = textLink(node);
 			if (link?.label && index !== undefined && parent) {
-				parent.children[index] = { type: 'html', value: photoChip(link) };
+				parent.children[index] = { type: 'html', value: photoChip(link, base) };
 				return;
 			}
 			node.data = {

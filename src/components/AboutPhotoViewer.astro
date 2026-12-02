@@ -1,0 +1,272 @@
+---
+import Icon from './Icon.astro';
+import { localeFromPath } from '../lib/locale';
+
+const en = localeFromPath(Astro.url.pathname) === 'en';
+const labels = en
+	? { viewer: 'Photos', close: 'Close', previous: 'Previous photo', next: 'Next photo', original: 'Original' }
+	: { viewer: '照片', close: '关闭', previous: '上一张', next: '下一张', original: '原图' };
+---
+
+<dialog class="about-photo-dialog" data-about-photo-dialog aria-label={labels.viewer}>
+	<div class="photo-viewer">
+		<header class="photo-viewer-bar">
+			<div class="photo-viewer-label" aria-live="polite" aria-atomic="true">
+				<strong data-photo-title></strong>
+				<span data-photo-position></span>
+			</div>
+			<div class="photo-viewer-actions">
+				<a data-photo-original target="_blank" rel="noreferrer">
+					<span>{labels.original}</span><Icon name="external" size={14} />
+				</a>
+				<button type="button" data-photo-close aria-label={labels.close} autofocus>
+					<Icon name="close" size={23} />
+				</button>
+			</div>
+		</header>
+		<div class="photo-viewer-stage">
+			<button type="button" class="photo-step photo-step-previous" data-photo-step="-1" aria-label={labels.previous}>
+				<Icon name="arrow-right" size={19} />
+			</button>
+			<div class="photo-viewer-image" data-photo-swipe>
+				<img data-photo-full alt="" width="1280" height="1280" decoding="async" />
+			</div>
+			<button type="button" class="photo-step" data-photo-step="1" aria-label={labels.next}>
+				<Icon name="arrow-right" size={19} />
+			</button>
+		</div>
+		<div class="photo-filmstrip" data-photo-filmstrip></div>
+	</div>
+</dialog>
+
+<script>
+	const dialog = document.querySelector<HTMLDialogElement>('[data-about-photo-dialog]');
+	const links = [...document.querySelectorAll<HTMLAnchorElement>('.about-page [data-about-photo]')];
+	if (dialog && links.length && typeof dialog.showModal === 'function') {
+		const full = dialog.querySelector<HTMLImageElement>('[data-photo-full]')!;
+		const original = dialog.querySelector<HTMLAnchorElement>('[data-photo-original]')!;
+		const title = dialog.querySelector<HTMLElement>('[data-photo-title]')!;
+		const position = dialog.querySelector<HTMLElement>('[data-photo-position]')!;
+		const strip = dialog.querySelector<HTMLElement>('[data-photo-filmstrip]')!;
+		const swipeArea = dialog.querySelector<HTMLElement>('[data-photo-swipe]')!;
+		const collection = links.map((link) => ({
+			url: link.href,
+			title: link.dataset.photoTitle ?? '',
+			thumbnail: link.querySelector('img')?.getAttribute('src') ?? link.href,
+		}));
+		let index = 0;
+		let trigger: HTMLAnchorElement | undefined;
+		let touchStart: { x: number; y: number } | undefined;
+
+		const selectPhoto = (nextIndex: number) => {
+			index = (nextIndex + collection.length) % collection.length;
+			const photo = collection[index];
+			full.src = photo.url;
+			full.alt = photo.title;
+			original.href = photo.url;
+			title.textContent = photo.title;
+			position.textContent = `${index + 1} / ${collection.length}`;
+			[...strip.children].forEach((item, itemIndex) => {
+				item.setAttribute('aria-pressed', String(index === itemIndex));
+			});
+		};
+
+		links.forEach((link, photoIndex) => {
+			link.setAttribute('aria-haspopup', 'dialog');
+			link.addEventListener('click', (event) => {
+				if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+				event.preventDefault();
+				trigger = link;
+				selectPhoto(photoIndex);
+				dialog.showModal();
+			});
+
+			const thumb = document.createElement('button');
+			thumb.type = 'button';
+			thumb.setAttribute('aria-label', collection[photoIndex].title);
+			const img = document.createElement('img');
+			img.alt = '';
+			img.loading = 'lazy';
+			img.src = collection[photoIndex].thumbnail;
+			thumb.append(img);
+			thumb.addEventListener('click', () => selectPhoto(photoIndex));
+			strip.append(thumb);
+		});
+
+		dialog.querySelector('[data-photo-close]')?.addEventListener('click', () => dialog.close());
+		dialog.querySelectorAll<HTMLButtonElement>('[data-photo-step]').forEach((button) => {
+			button.hidden = collection.length < 2;
+			button.addEventListener('click', () => selectPhoto(index + Number(button.dataset.photoStep)));
+		});
+		dialog.addEventListener('click', (event) => {
+			if (event.target === dialog) dialog.close();
+		});
+		dialog.addEventListener('close', () => {
+			trigger?.focus({ preventScroll: true });
+			touchStart = undefined;
+		});
+		dialog.addEventListener('keydown', (event) => {
+			if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+			event.preventDefault();
+			selectPhoto(index + (event.key === 'ArrowLeft' ? -1 : 1));
+		});
+		swipeArea.addEventListener('touchstart', (event) => {
+			const point = event.touches[0];
+			touchStart = event.touches.length === 1 ? { x: point.clientX, y: point.clientY } : undefined;
+		}, { passive: true });
+		swipeArea.addEventListener('touchend', (event) => {
+			if (!touchStart) return;
+			const point = event.changedTouches[0];
+			const dx = point.clientX - touchStart.x;
+			const dy = point.clientY - touchStart.y;
+			touchStart = undefined;
+			if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.35) selectPhoto(index + (dx < 0 ? 1 : -1));
+		}, { passive: true });
+		swipeArea.addEventListener('touchcancel', () => { touchStart = undefined; });
+	}
+</script>
+
+<style>
+	:global(body:has(.about-photo-dialog[open])) {
+		overflow: hidden;
+	}
+	.about-photo-dialog {
+		box-sizing: border-box;
+		width: min(46rem, calc(100% - 2rem));
+		max-height: calc(100dvh - 2rem);
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: #f3f3f4;
+		color-scheme: dark;
+	}
+	.about-photo-dialog[open] {
+		animation: photo-enter 200ms var(--ease-out-quart) both;
+	}
+	.about-photo-dialog::backdrop {
+		background: #0c0d11cc;
+		backdrop-filter: blur(7px);
+	}
+	.photo-viewer {
+		padding: .65rem .75rem;
+		pointer-events: none;
+	}
+	.photo-viewer :is(a, img), .photo-viewer :global(button) {
+		pointer-events: auto;
+	}
+	.photo-viewer-bar, .photo-viewer-actions, .photo-viewer-label, .photo-filmstrip {
+		display: flex;
+		align-items: center;
+	}
+	.photo-viewer-bar {
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0 .25rem .7rem;
+	}
+	.photo-viewer-label {
+		gap: .75rem;
+	}
+	.photo-viewer-label strong {
+		font: 500 1.12rem var(--serif);
+	}
+	.photo-viewer-label span {
+		font: .75rem var(--mono);
+		color: #c2c2c6;
+		white-space: nowrap;
+	}
+	.photo-viewer-actions {
+		gap: .5rem;
+	}
+	.photo-viewer :global(button), .photo-viewer-actions a {
+		display: inline-flex;
+		justify-content: center;
+		align-items: center;
+		gap: .3rem;
+		min-width: 44px;
+		min-height: 44px;
+		padding: .4rem;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
+		color: inherit;
+	}
+	.photo-viewer button[hidden] {
+		display: none;
+	}
+	.photo-viewer-actions a {
+		font-size: .8rem;
+		white-space: nowrap;
+	}
+	.photo-viewer :global(button):hover, .photo-viewer-actions a:hover {
+		background: #ffffff16;
+	}
+	.photo-viewer-stage {
+		position: relative;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: .75rem;
+	}
+	.photo-viewer-image {
+		display: grid;
+		place-items: center;
+		height: min(62dvh, 36rem);
+		min-width: 0;
+		touch-action: pan-y pinch-zoom;
+	}
+	.photo-viewer-image img {
+		width: auto;
+		height: auto;
+		max-height: 100%;
+		object-fit: contain;
+		border-radius: 8px;
+		box-shadow: var(--shadow-lift);
+	}
+	.photo-viewer .photo-step {
+		background: #ffffff1f;
+	}
+	.photo-step-previous :global(svg) {
+		transform: rotate(180deg);
+	}
+	.photo-filmstrip {
+		justify-content: center;
+		flex-wrap: wrap;
+		gap: .35rem;
+		margin-top: .75rem;
+	}
+	.photo-filmstrip :global(button) {
+		padding: 3px;
+		border: 1px solid transparent;
+		border-radius: 6px;
+	}
+	.photo-filmstrip :global(button[aria-pressed="true"]) {
+		border-color: #f3f3f4;
+	}
+	.photo-filmstrip :global(img) {
+		width: 3rem;
+		height: 2.2rem;
+		object-fit: cover;
+		border-radius: 3px;
+	}
+	@keyframes photo-enter {
+		from { opacity: 0; transform: translateY(7px) scale(.99); }
+		to { opacity: 1; transform: none; }
+	}
+	@media (max-width: 540px) {
+		.about-photo-dialog { width: calc(100% - 1rem); }
+		.photo-viewer { padding: .45rem .55rem .65rem; }
+		.photo-viewer-stage { display: block; }
+		.photo-viewer-image { height: min(57dvh, calc(100vw - 2.1rem)); }
+		.photo-viewer-stage .photo-step {
+			position: absolute;
+			top: 50%;
+			right: .15rem;
+			z-index: 1;
+			transform: translateY(-50%);
+		}
+		.photo-viewer-stage .photo-step-previous { right: auto; left: .15rem; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.about-photo-dialog[open] { animation: none; }
+	}
+</style>

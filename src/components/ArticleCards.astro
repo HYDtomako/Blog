@@ -15,123 +15,174 @@ const locale = localeFromPath(Astro.url.pathname);
 const UI = getSiteCopy(locale).ui;
 ---
 
-<div class="post-list">
+<ol class="post-list" role="list">
 	{
-		articles.map((a) => (
-			<a class="post-card" href={withBase(`/${a.id}/`)}>
-				<div class="post-card-head">
-					<time class="post-card-date" datetime={a.data.pubDate?.toISOString().slice(0, 10)}>
-						{formatArticleDate(a.data.pubDate!)}
-					</time>
-					{a.data.series && <span class="post-card-series">{seriesName(a.data.series, locale)}</span>}
-				</div>
-				<div class="post-card-title">
-					<span>{a.data.title || a.id}</span>
-					<span class="post-card-arrow"><Icon name="arrow-right" size={16} /></span>
-				</div>
-				<p class="post-card-excerpt">{a.data.llmSummary || a.data.description || ''}</p>
-				<div class="post-card-foot">
-					<span class="post-card-read">
-						<Icon name="clock" size={14} />
-						{UI.common.readingMinutes(estimateReadingMinutes(a.body?.length ?? 0))}
-					</span>
-					{a.data.tags.length > 0 && (
-						<span class="post-card-tags">
-							{a.data.tags.map((tag) => <span class="post-card-tag">{tag}</span>)}
-						</span>
-					)}
-				</div>
-			</a>
-		))
+		articles.map((entry) => {
+			const summary = entry.data.llmSummary || entry.data.description;
+			const date = entry.data.pubDate && formatArticleDate(entry.data.pubDate);
+			const tags = entry.data.tags;
+			return (
+				<li>
+					<a class="post-card" href={withBase(`/${entry.id}/`)}>
+						<div class="post-main">
+							<span class="post-title">{entry.data.title || entry.id}</span>
+							<span class="post-arrow" aria-hidden="true"><Icon name="arrow-right" size={17} /></span>
+							{summary && <p class="post-excerpt">{summary}</p>}
+						</div>
+						<div class="post-footer">
+							<div class="post-meta">
+								{date && <time datetime={date}>{date}</time>}
+								<span>{UI.common.readingMinutes(estimateReadingMinutes(entry.body?.length ?? 0))}</span>
+								{entry.data.series && <span>{seriesName(entry.data.series, locale)}</span>}
+							</div>
+							{tags.length > 0 && (
+								<div class="post-tags">
+									{tags.map((tag) => <span>{tag}</span>)}
+								</div>
+							)}
+						</div>
+					</a>
+				</li>
+			);
+		})
 	}
-</div>
+</ol>
 
 <style>
 	.post-list {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
-		gap: 16px;
+		grid-template-columns: minmax(0, 1fr);
+		grid-auto-rows: 1fr;
+		gap: 12px;
+		list-style: none;
+		margin: 0;
+		padding: 0;
 	}
+
 	.post-card {
-		display: block;
-		padding: 22px 26px 20px;
+		display: grid;
+		height: 100%;
+		text-decoration: none;
+		grid-template-rows: 1fr auto;
+		gap: 8px;
+		min-width: 0;
+		padding: 15px clamp(14px, 1.67vw, 20px);
 		border: 1px solid var(--line);
-		border-radius: var(--r-lg);
+		border-radius: 6px;
+		background: color-mix(in srgb, var(--surface) 65%, transparent);
+		box-shadow: 0 1px 2px #0000000c, 0 6px 14px -9px #00000048;
 		transition:
-			border-color var(--duration-fast) var(--ease-out-quart),
-			background var(--duration-fast) var(--ease-out-quart);
+			border-color var(--duration-fast) ease,
+			box-shadow var(--duration-fast) ease;
 	}
-	.post-card:hover,
-	.post-card:focus-visible {
-		border-color: var(--ink);
-		background: color-mix(in srgb, var(--ink) 3%, transparent);
+
+	.post-card:is(:hover, :focus-within) {
+		border-color: color-mix(in srgb, var(--ink) 30%, transparent);
+		box-shadow: var(--shadow);
 	}
-	.post-card-head {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 16px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--faint);
-		letter-spacing: 0.02em;
+
+	.post-main {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-content: start;
+		gap: 4px 10px;
+		min-width: 0;
+		text-decoration: none;
 	}
-	.post-card-title {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-		margin-top: 10px;
-		font-family: var(--serif);
-		font-size: 20px;
-		line-height: 1.35;
+
+	.post-title {
+		margin: 0;
+		font: 500 clamp(1.1875rem, 1.83vw, 1.4375rem)/1.38 var(--serif);
 		color: var(--ink);
-	}
-	.post-card-arrow {
-		display: inline-flex;
-		flex: none;
-		color: var(--faint);
-		transition:
-			transform var(--duration-mid) var(--ease-out-quart),
-			color var(--duration-fast) var(--ease-out-quart);
-	}
-	.post-card:hover .post-card-arrow,
-	.post-card:focus-visible .post-card-arrow {
-		color: var(--ink);
-		transform: translateX(4px);
-	}
-	.post-card-excerpt {
-		margin: 8px 0 0;
-		font-size: 14px;
-		line-height: 1.65;
-		color: var(--muted);
+		overflow-wrap: anywhere;
 		text-wrap: pretty;
 	}
-	.post-card-foot {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 12px;
-		margin-top: 16px;
+
+	.post-arrow {
+		display: grid;
+		width: 26px;
+		height: 26px;
+		place-items: center;
+		color: var(--muted);
 	}
-	.post-card-read {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--faint);
+
+	.post-card:is(:hover, :focus-visible) .post-arrow {
+		color: var(--ink);
 	}
-	.post-card-tags {
+
+	.post-excerpt {
+		grid-column: 1 / -1;
+		display: -webkit-box;
+		max-width: 72ch;
+		margin: 0;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		color: var(--muted);
+		font-size: 14px;
+		line-height: 1.6;
+		overflow-wrap: anywhere;
+	}
+
+	.post-footer,
+	.post-meta,
+	.post-tags {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px;
+		align-items: baseline;
 	}
-	.post-card-tag {
-		padding: 2px 10px;
-		border: 1px solid var(--line-soft);
-		border-radius: 999px;
-		font-size: 12px;
+
+	.post-footer {
+		gap: 3px 18px;
+		min-width: 0;
 		color: var(--muted);
+		font-size: 12px;
+		line-height: 1.45;
+	}
+
+	.post-meta {
+		gap: 8px;
+		font-family: var(--mono);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.post-meta > * + *::before {
+		content: '';
+		display: inline-block;
+		width: 3px;
+		height: 3px;
+		margin-inline-end: 8px;
+		border-radius: 50%;
+		background: currentColor;
+		vertical-align: .22em;
+	}
+
+	.post-tags {
+		gap: 2px 10px;
+		min-width: 0;
+	}
+
+	.post-tags span {
+		overflow-wrap: anywhere;
+	}
+
+	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+		.post-card {
+			transition:
+				transform 260ms cubic-bezier(.22, 1.45, .4, 1),
+				border-color var(--duration-fast) ease,
+				box-shadow var(--duration-fast) ease;
+		}
+
+		.post-card:hover {
+			transform: translateY(-3px);
+		}
+	}
+
+	@media (max-width: 600px) {
+		.post-card {
+			padding-block: 13px;
+		}
 	}
 </style>

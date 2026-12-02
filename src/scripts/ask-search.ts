@@ -23,6 +23,31 @@ export const findExactAnswer = (answers: AnswerResult[], query: string) => {
   return answers.find(({ q }) => normalizeAskQuery(q) === normalized);
 };
 
+const segmenter = typeof Intl.Segmenter === 'function'
+	? new Intl.Segmenter('zh-CN', { granularity: 'word' })
+	: undefined;
+const questionWords = new Set([
+	'about', 'any', 'are', 'article', 'articles', 'blog', 'can', 'does', 'how', 'site', 'the', 'this', 'what', 'which',
+	'一篇', '什么', '介绍', '关于', '博客', '哪些', '怎么', '文章', '有些', '有没有', '有没有什么', '本站', '相关', '这个', '里面',
+]);
+
+export function rankAskMatches<T>(items: T[], query: string, fields: (item: T) => [string, string]) {
+	const normalized = query.trim().toLowerCase();
+	if (!normalized) return [];
+	const words = segmenter
+		? [...segmenter.segment(normalized)].filter(({ isWordLike }) => isWordLike).map(({ segment }) => segment)
+		: normalized.match(/[\p{L}\p{N}]+/gu) ?? [];
+	const terms = [...new Set(words.filter((word) => word.length > 1 && !questionWords.has(word)))];
+	return items.map((item) => {
+		const [name, description] = fields(item).map((value) => value.toLowerCase());
+		const exact = name.includes(normalized) || description.includes(normalized);
+		const score = terms.reduce((total, term) => total + (name.includes(term) ? 3 : description.includes(term) ? 1 : 0), 0);
+		return { item, exact, score };
+	}).filter(({ exact, score }) => exact || score > 0)
+		.sort((a, b) => Number(b.exact) - Number(a.exact) || b.score - a.score)
+		.map(({ item }) => item);
+}
+
 export type AskSearchLimits = {
 	answersEmpty: number;
 	answersQuery: number;
@@ -87,6 +112,7 @@ export function createAskSearch(
 	const labels: AskSearchLabels = { ...defaultLabels, ...config.labels };
 	const { onResultsRendered, busyTarget } = config;
 	let searchData: SearchData | null = null;
+	let loading: Promise<SearchData | null> | undefined;
 
 	const setBusy = (busy: boolean) => {
 		busyTarget?.setAttribute('aria-busy', busy ? 'true' : 'false');
@@ -145,21 +171,13 @@ export function createAskSearch(
     if (!searchData) return;
     const normalized = query.trim().toLocaleLowerCase("zh-CN");
     const answers = normalized
-      ? searchData.answers
-          .filter(({ q, a }) =>
-            `${q}${a}`.toLocaleLowerCase("zh-CN").includes(normalized),
-          )
-          .slice(0, limits.answersQuery)
+      ? rankAskMatches(searchData.answers, normalized, ({ q, a }) => [q, a]).slice(0, limits.answersQuery)
       : searchData.answers.slice(0, limits.answersEmpty);
     const docs = [...searchData.articles, ...(searchData.notes ?? [])];
     const articles = normalized
-      ? docs
-          .filter(({ title, excerpt, tags }) =>
-            `${title}${excerpt}${tags.join("")}`
-              .toLocaleLowerCase("zh-CN")
-              .includes(normalized),
-          )
-          .slice(0, limits.articlesQuery)
+      ? rankAskMatches(docs, normalized, ({ title, excerpt, tags }) => [
+          `${title} ${tags.join(" ")}`, excerpt,
+        ]).slice(0, limits.articlesQuery)
       : docs.slice(0, limits.articlesEmpty);
 
     results.replaceChildren();
@@ -182,14 +200,14 @@ export function createAskSearch(
     onResultsRendered?.();
   };
 
-  const loadSearchData = async (force = false) => {
-    if (!force && searchData) return searchData;
+  const fetchSearchData = async () => {
     setBusy(true);
     renderMessage(labels.loadingIndex);
     onResultsRendered?.();
     try {
       const response = await fetch(config.indexHref ?? withBase("/api/search-index.json"), {
         cache: "no-store",
+        signal: AbortSignal.timeout(6000),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       searchData = (await response.json()) as SearchData;
@@ -203,6 +221,12 @@ export function createAskSearch(
     } finally {
       setBusy(false);
     }
+  };
+
+  const loadSearchData = async (force = false) => {
+    if (!force && searchData) return searchData;
+    loading ??= fetchSearchData().finally(() => { loading = undefined; });
+    return loading;
   };
 
   const invalidate = () => {

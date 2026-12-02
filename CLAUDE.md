@@ -88,6 +88,13 @@ npm run dev:worker         # ./dist assets plus /api/stats/* and /api/guestbook/
 npm run test:guestbook     # board tests; the worker tests run under npm run test:stats
 ```
 
+## About photos
+
+On the About page, give each photo a caption in a Markdown link to a file in
+`public/asset/`. A list of those links renders as a thumbnail gallery. Links
+within prose open the same viewer. The original file still opens in a new tab
+when JavaScript is unavailable.
+
 ## Links
 
 `/links/` and `/en/links/` render `src/components/pages/LinksPage.astro`, which mounts
@@ -95,9 +102,9 @@ npm run test:guestbook     # board tests; the worker tests run under npm run tes
 sonar. Placement is a pure function of the URL (`src/lib/links.ts`) — `signalDepth(url)` (60–900 m)
 decides the radius, the URL hash the angle, and a deterministic relaxation pass keeps dots at least
 0.155 sonar-radii apart — so a site keeps its spot on every build, and the dots ship in the SSR
-markup, which is why the page works without JavaScript. The 18 s sweep, the pulse and ripple it
-triggers when it crosses a dot, the start-up beats (node → rings → sweep → signals) and the entry
-animation are CSS-only: `--ls-turn` delays each ripple by that dot's fraction of the revolution, and
+markup, which is why the page works without JavaScript. The center and range rings stay still.
+The 18 s sweep and the pulse it triggers when it crosses a friend signal are CSS-only.
+The signal’s revolution fraction delays its ripple, and
 the sweep itself is a rotating conic gradient with a 60° tail, so the browser composites one layer
 instead of repainting a beam. Dots differ by a few percent in size and about one in eight is hollow;
 that variation is drawn from the same URL hash and means nothing.

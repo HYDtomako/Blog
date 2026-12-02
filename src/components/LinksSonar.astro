@@ -226,6 +226,8 @@ const particles: [number, number, number][] = [
 		--ls-glow: color-mix(in srgb, var(--ls-accent) 42%, transparent);
 		--ls-hair: color-mix(in srgb, var(--ink) 13%, transparent);
 		--ls-hair-soft: color-mix(in srgb, var(--ink) 7%, transparent);
+		--ls-rim-color: #658da6;
+		--ls-rim-light: #9dcbd7;
 		--ls-size: min(80vw, 700px);
 		--ls-sweep: 18s;
 		position: relative;
@@ -234,6 +236,8 @@ const particles: [number, number, number][] = [
 
 	[data-theme='dark'] .ls {
 		--ls-accent: #7fb4d8;
+		--ls-rim-color: #729fbb;
+		--ls-rim-light: #427a98;
 	}
 
 	/* ---- stage ---- */
@@ -249,13 +253,18 @@ const particles: [number, number, number][] = [
 	.ls-stage::before {
 		content: '';
 		position: absolute;
-		inset: -3%;
+		inset: -5%;
 		border-radius: 50%;
 		pointer-events: none;
 		background:
-			radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--ls-accent) 12%, transparent) 0%, transparent 58%),
-			radial-gradient(70% 52% at 42% 2%, color-mix(in srgb, var(--ls-accent) 14%, transparent) 0%, transparent 74%),
-			linear-gradient(180deg, color-mix(in srgb, var(--ls-accent) 8%, transparent) 0%, transparent 34%);
+			radial-gradient(
+				circle closest-side,
+				transparent 61%,
+				color-mix(in srgb, var(--ls-rim-light) 17%, transparent) 83%,
+				color-mix(in srgb, var(--ls-rim-color) 19%, transparent) 91%,
+				transparent 100%
+			),
+			radial-gradient(65% 44% at 40% 14%, color-mix(in srgb, var(--ls-rim-light) 15%, transparent), transparent 74%);
 	}
 
 	.ls-figure {
@@ -272,32 +281,16 @@ const particles: [number, number, number][] = [
 		fill: none;
 		stroke: var(--ls-hair-soft);
 		stroke-width: 0.35;
-		animation: ls-ring-in 620ms var(--ease-out-quart) backwards;
 	}
 
-	.ls-rings circle:nth-child(1) {
-		animation-delay: 150ms;
-	}
 
-	.ls-rings circle:nth-child(2) {
-		animation-delay: 230ms;
-	}
 
-	.ls-rings circle:nth-child(3) {
-		animation-delay: 310ms;
-	}
 
-	.ls-rings circle:nth-child(4) {
-		animation-delay: 390ms;
-	}
 
-	.ls-rings circle:nth-child(5) {
-		animation-delay: 470ms;
-	}
 
 	.ls-rings circle.ls-rim {
-		stroke: var(--ls-hair);
-		stroke-width: 0.5;
+		stroke: color-mix(in srgb, var(--ls-rim-color) 48%, var(--ls-hair));
+		stroke-width: 0.42;
 	}
 
 	.ls-axis line {
@@ -372,7 +365,6 @@ const particles: [number, number, number][] = [
 		top: 50%;
 		width: 0;
 		height: 0;
-		animation: ls-hub-in 560ms var(--ease-out-quart) backwards;
 	}
 
 	.ls-hub-ring,
@@ -390,7 +382,6 @@ const particles: [number, number, number][] = [
 		height: 104px;
 		border: 1px solid color-mix(in srgb, var(--ls-accent) 18%, transparent);
 		opacity: 0.45;
-		animation: ls-breathe-outer 9s ease-in-out infinite;
 	}
 
 	.ls-hub-halo {
@@ -398,7 +389,6 @@ const particles: [number, number, number][] = [
 		height: 74px;
 		border: 1px solid color-mix(in srgb, var(--ls-accent) 34%, transparent);
 		opacity: 0.55;
-		animation: ls-breathe 6.4s ease-in-out infinite;
 	}
 
 	.ls-hub-core {
@@ -415,7 +405,6 @@ const particles: [number, number, number][] = [
 		inset: 9px;
 		border-radius: 50%;
 		background: var(--ls-accent);
-		animation: ls-hub-pulse 3.2s ease-in-out infinite;
 	}
 
 	.ls-hub-label {
@@ -969,34 +958,10 @@ const particles: [number, number, number][] = [
 		}
 	}
 
-	/* The start-up beats of the brief: the node lights, the rings arrive, the sweep wakes up. */
-	@keyframes ls-hub-in {
-		from {
-			opacity: 0;
-			transform: scale(0.72);
-		}
-	}
-
-	@keyframes ls-ring-in {
-		from {
-			opacity: 0;
-			transform: scale(0.94);
-		}
-	}
-
+	/* Fade in the sweep after the dial is visible. */
 	@keyframes ls-sweep-in {
 		from {
 			opacity: 0;
-		}
-	}
-
-	@keyframes ls-hub-pulse {
-		0%,
-		100% {
-			opacity: 0.7;
-		}
-		50% {
-			opacity: 1;
 		}
 	}
 
@@ -1024,30 +989,6 @@ const particles: [number, number, number][] = [
 		100% {
 			opacity: 0;
 			transform: scale(2.8);
-		}
-	}
-
-	@keyframes ls-breathe {
-		0%,
-		100% {
-			opacity: 0.4;
-			transform: translate(-50%, -50%) scale(1);
-		}
-		50% {
-			opacity: 0.7;
-			transform: translate(-50%, -50%) scale(1.08);
-		}
-	}
-
-	@keyframes ls-breathe-outer {
-		0%,
-		100% {
-			opacity: 0.3;
-			transform: translate(-50%, -50%) scale(1);
-		}
-		50% {
-			opacity: 0.5;
-			transform: translate(-50%, -50%) scale(1.05);
 		}
 	}
 

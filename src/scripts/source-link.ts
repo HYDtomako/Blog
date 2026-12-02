@@ -1,7 +1,8 @@
-export function resolveSameOriginSource(candidate: string, siteOrigin: string): URL | null {
+export function resolveSameOriginSource(candidate: string, siteOrigin: string, allowRootRelative = false): URL | null {
 	try {
 		const allowedOrigin = new URL(siteOrigin).origin;
-		const source = new URL(candidate);
+		const rootRelative = allowRootRelative && /^\/(?![\\/])/.test(candidate);
+		const source = rootRelative ? new URL(candidate, allowedOrigin) : new URL(candidate);
 		if (
 			(source.protocol === 'https:' || source.protocol === 'http:') &&
 			source.origin === allowedOrigin
@@ -9,7 +10,7 @@ export function resolveSameOriginSource(candidate: string, siteOrigin: string): 
 			return source;
 		}
 	} catch {
-		// Invalid and non-absolute URLs are rendered as plain text.
+		// Invalid or disallowed URLs are rendered as plain text.
 	}
 	return null;
 }

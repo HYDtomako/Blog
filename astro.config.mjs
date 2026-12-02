@@ -16,11 +16,12 @@ const defaultLocaleId = siteConfig.locales.default;
 const localeIds = siteConfig.locales.list;
 /** @type {Record<string, string>} */
 const localeLabels = siteConfig.locales.labels ?? {};
+const base = astroBaseFromSite(siteConfig.site);
 
 // https://astro.build/config
 export default defineConfig({
 	site: siteConfig.site,
-	base: astroBaseFromSite(siteConfig.site),
+	base,
 	trailingSlash: 'ignore',
 	build: {
 		format: 'directory',
@@ -29,7 +30,7 @@ export default defineConfig({
 	publicDir: siteConfig.publicDir,
 	redirects: siteConfig.redirects ?? {},
 	markdown: {
-		processor: unified({ remarkPlugins: [remarkObsidianAssets, remarkProfileLinks] }),
+		processor: unified({ remarkPlugins: [remarkObsidianAssets, [remarkProfileLinks, base]] }),
 	},
 	vite: {
 		build: { emptyOutDir: true },

@@ -2,6 +2,7 @@
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import { getCollection, render } from 'astro:content';
 import Icon from '../Icon.astro';
+import AboutPhotoViewer from '../AboutPhotoViewer.astro';
 import ScrollWaterBall from '../ScrollWaterBall.astro';
 import { absoluteUrl, breadcrumbJsonLd, entryLocale, getPublicProfile, personJsonLd } from '../../lib/public-data';
 import { withBase } from '../../lib/paths';
@@ -126,6 +127,7 @@ const aboutStructuredData = {
       </div>
     </div>
   </div>
+  <AboutPhotoViewer />
   {siteConfig.readingProgress?.enabled && <ScrollWaterBall />}
 </StarlightPage>
 

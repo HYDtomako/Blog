@@ -44,6 +44,14 @@ const DEFAULT_ENDPOINT =
 	(typeof import.meta !== 'undefined' && (import.meta as ImportMeta & { env?: Record<string, string> }).env?.PUBLIC_ASK_URL) ||
 	'';
 
+const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export function isLocalAskPreview(page: URL, endpoint: string) {
+	return Boolean(endpoint)
+		&& loopbackHosts.has(page.hostname)
+		&& !loopbackHosts.has(new URL(endpoint, page).hostname);
+}
+
 function resolveMessages(partial?: Partial<AskErrorMessages>): AskErrorMessages {
 	return { ...DEFAULT_MESSAGES, ...partial };
 }
@@ -127,12 +135,16 @@ export async function askPublicAgent(question: string, options: AskOptions) {
 	const messages = resolveMessages(options.messages);
 	let attempt = 0;
 	while (true) {
+		options.signal?.throwIfAborted();
 		const token = await options.getTurnstileToken?.();
+		options.signal?.throwIfAborted();
 		const headers: Record<string, string> = {
 			accept: 'text/event-stream',
 			'content-type': 'application/json',
 		};
 		if (token) headers['cf-turnstile-response'] = token;
+		const timeout = AbortSignal.timeout(55_000);
+		const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
 		const response = await fetchImpl(options.endpoint ?? DEFAULT_ENDPOINT, {
 			method: 'POST',
 			headers,
@@ -146,7 +158,7 @@ export async function askPublicAgent(question: string, options: AskOptions) {
 				},
 				meta: { version: NLWEB_VERSION },
 			}),
-			signal: options.signal,
+			signal,
 		});
 
 		if (!response.ok) {

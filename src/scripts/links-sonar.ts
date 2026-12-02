@@ -293,8 +293,16 @@ export function initLinksSonar(
 		signal.addEventListener('focusin', () => { cancel(); openCard(signal); });
 		signal.addEventListener('focusout', (event) => { if (!signal.contains(event.relatedTarget as Node)) close(); });
 		const trigger = signal.querySelector<HTMLElement>('.ls-trigger') ?? signal;
+		let openBeforePointer: boolean | undefined;
+		trigger.addEventListener('pointerdown', () => {
+			openBeforePointer = signal.dataset.open === 'true';
+		});
+		trigger.addEventListener('pointercancel', () => { openBeforePointer = undefined; });
 		trigger.addEventListener('click', (event) => {
-			if (nextSignalAction(pointerKind, signal.dataset.open === 'true') === 'open') {
+			// Tap focus opens the card before click fires. Use the state from the start of the tap.
+			const wasOpen = (event.detail > 0 ? openBeforePointer : undefined) ?? signal.dataset.open === 'true';
+			openBeforePointer = undefined;
+			if (nextSignalAction(pointerKind, wasOpen) === 'open') {
 				event.preventDefault();
 				openCard(signal);
 			}
