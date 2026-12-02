@@ -3,6 +3,7 @@ export type Typewriter = {
 	append: (value: string) => void;
 	show: (value: string) => Promise<void>;
 	finish: () => Promise<string>;
+	flush: () => void;
 	text: () => string;
 };
 
@@ -75,5 +76,11 @@ export function createTypewriter(target: HTMLElement, liveRegion?: HTMLElement):
 		await finish();
 	};
 
-	return { reset, append, show, finish, text: value };
+	const flush = () => {
+		visible = desired.length;
+		target.textContent = value();
+		settle();
+	};
+
+	return { reset, append, show, finish, flush, text: value };
 }
