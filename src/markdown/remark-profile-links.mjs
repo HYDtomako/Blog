@@ -4,9 +4,8 @@ import { resumeHeadingId } from '../lib/about-toc.mjs';
 /**
  * Link presentation for the public profile resume (`profile/<locale>/resume.md`):
  * a list whose items are single links renders as the bordered icon chips used under
- * Social Networks, and links pointing at an image file open in a new tab so a photo
- * never replaces the page. Scoped to the resume, so link lists in articles, notes,
- * and answers keep their plain list styling.
+ * Social Networks. Hobby photos with local thumbnails become a preview gallery.
+ * Other image links still open beside the resume.
  */
 const resumeFile = /[\\/]profile[\\/][^\\/]+[\\/]resume\.md$/;
 
@@ -97,6 +96,32 @@ function photoChip(link) {
 	return `<a class="photo-link" href="${escapeHtml(link.url)}" target="_blank" rel="noreferrer">${photoIcon}<span>${escapeHtml(link.label)}</span></a>`;
 }
 
+const hobbyThumbnails = {
+	'/asset/3.jpg': '/asset/about-landscape-thumb.webp',
+	'/asset/4.jpg': '/asset/about-anime-thumb.webp',
+};
+
+function hobbyPhoto(item) {
+	const paragraph = item.children[0];
+	if (paragraph?.type !== 'paragraph') return null;
+	const index = paragraph.children.findIndex((child) => child.type === 'link' && Object.hasOwn(hobbyThumbnails, child.url));
+	if (index < 0) return null;
+
+	const link = textLink(paragraph.children[index]);
+	if (!link) return null;
+	const label = paragraph.children[0]?.type === 'strong'
+		? paragraph.children[0].children.map((child) => child.value ?? '').join('').trim()
+		: link.label;
+	paragraph.children.splice(index, 1);
+	const caption = escapeHtml(label || link.label);
+	const source = escapeHtml(link.url);
+	const thumb = hobbyThumbnails[link.url];
+	return `<a class="about-photo-preview" href="${source}" target="_blank" rel="noreferrer" data-about-photo>
+		<span class="about-photo-image"><img src="${thumb}" alt="" width="480" height="360" loading="lazy" decoding="async"></span>
+		<span class="about-photo-caption">${caption}<span aria-hidden="true">↗</span></span>
+	</a>`;
+}
+
 export function remarkProfileLinks() {
 	return (tree, file) => {
 		if (!resumeFile.test(file?.path ?? '')) return;
@@ -118,6 +143,20 @@ export function remarkProfileLinks() {
 				value: `<div class="social-links">${links.map(chip).join('')}</div>`,
 			};
 		});
+
+		for (const [index, node] of tree.children.entries()) {
+			if (node.type !== 'heading' || node.depth !== 2 || node.data?.hProperties?.id !== 'hobbies') continue;
+			const list = tree.children[index + 1];
+			if (list?.type !== 'list') break;
+			const photos = list.children.map(hobbyPhoto).filter(Boolean);
+			if (photos.length > 0) {
+				tree.children.splice(index + 2, 0, {
+					type: 'html',
+					value: `<div class="about-photo-gallery">${photos.join('')}</div>`,
+				});
+			}
+			break;
+		}
 
 		visit(tree, 'link', (node, index, parent) => {
 			if (!imageFile.test(node.url)) return;

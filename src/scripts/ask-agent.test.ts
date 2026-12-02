@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { askPublicAgent, consumeNlWebSse, createLiveAskFallback, PublicAskError } from './ask-agent.ts';
-import { findExactAnswer, normalizeAskQuery } from './ask-search.ts';
+import { askPublicAgent, consumeNlWebSse, createLiveAskFallback, isLocalAskPreview, PublicAskError } from './ask-agent.ts';
+import { findExactAnswer, normalizeAskQuery, rankAskMatches } from './ask-search.ts';
 
 function chunkedStream(chunks: string[]) {
 	const encoder = new TextEncoder();
@@ -12,6 +12,39 @@ function chunkedStream(chunks: string[]) {
 		},
 	});
 }
+
+test('loopback previews do not send live questions to the published Worker', () => {
+	const endpoint = 'https://ask.hydblog.xyz/ask';
+	assert.equal(isLocalAskPreview(new URL('http://127.0.0.1:4387'), endpoint), true);
+	assert.equal(isLocalAskPreview(new URL('https://hydblog.xyz'), endpoint), false);
+	assert.equal(isLocalAskPreview(new URL('http://localhost:4321'), 'http://127.0.0.1:8787/ask'), false);
+});
+
+test('related articles can be found with a complete question', () => {
+	const articles = [
+		{ title: '博客介绍', excerpt: '这个博客有哪些文章' },
+		{ title: 'Transformer 学习笔记', excerpt: '从注意力机制开始' },
+		{ title: '随笔', excerpt: '普通的一天' },
+	];
+	assert.deepEqual(rankAskMatches(
+		articles,
+		'这个博客有哪些关于 Transformer 和注意力机制的文章？',
+		({ title, excerpt }) => [title, excerpt],
+	), [articles[1]]);
+});
+
+test('does not send a live question when verification finishes after cancellation', async () => {
+	const stop = new AbortController();
+	await assert.rejects(askPublicAgent('问题', {
+		onDelta() {},
+		signal: stop.signal,
+		getTurnstileToken: async () => {
+			stop.abort();
+			return 'late-token';
+		},
+		fetchImpl: async () => assert.fail('A cancelled question should not reach the Worker'),
+	}), { name: 'AbortError' });
+});
 
 test('matches curated quick questions despite punctuation and spaces', () => {
 	const answers = [

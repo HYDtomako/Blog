@@ -1,15 +1,15 @@
 ---
 title: Which open source projects are here?
-description: 'Six public repositories: agent tooling, a QQ bot, deep-learning notes, and the template behind this site.'
+description: 'HYD’s public projects include a local personal agent, a QQ bot, deep-learning reproductions, and the template behind this site.'
 contentType: answer
 slug: open-source-projects
 tags: [open source, projects]
-llmSummary: 'Six projects are public on GitHub (HYDtomako) — EnCoder, QQbot, Minimind-notes, Simple_CNN, interview-skill, and Blog, the template this site runs on — mostly agent tooling and reproductions of deep-learning basics.'
+llmSummary: 'HYD’s open-source projects include personal-agent, EnCoder, QQbot, study notes, practice tools, and the site template. The projects page lists their repositories and status.'
 question: Which open source projects are here?
-shortAnswer: Six so far — EnCoder, QQbot, Minimind-notes, Simple_CNN, interview-skill, and Blog, the template behind this site — mostly agent tooling and reproductions of deep-learning basics.
+shortAnswer: 'Public projects include the local assistant personal-agent, EnCoder, QQbot, deep-learning reproductions, and the template behind this site. The projects page has the full list.'
 ---
 
-**The public work comes down to two things: agent tooling, and reproductions of deep-learning basics.** Repositories are on GitHub: https://github.com/HYDtomako
+**personal-agent** is a local assistant with a web chat that can look up information, take notes, and schedule tasks. The [project write-up](/en/2026/10/18/long-term-personal-agent/) explains how it grew out of a QQ bot.
 
 **EnCoder** extends CoreCoder — a minimal agent — with cron scheduling, long-term memory, an agent team, and task management. **QQbot** pairs pi as the brain with NapCatQQ as the connection, covering knowledge Q&A, timetable lookup, group management, scheduled tasks, long-term memory, and hot model switching.
 

@@ -6,11 +6,11 @@ slug: who-is-author
 tags: [author, profile]
 llmSummary: HYD is a student working on AI agents and AI-native products, publishing his study notes and the small tools that come out of them.
 question: Who is the author?
-shortAnswer: HYD is a student focused on AI agents and AI-native products — he likes pushing what he learns into small tools that actually run, then open-sourcing them.
+shortAnswer: HYD is an undergraduate interested in AI agents and AI-native products. He publishes study notes, source-code walkthroughs, and open-source projects here.
 ---
 
-**HYD** is a student working on AI agents and AI-native products, moving between code, papers, and small tools.
+**HYD** is an undergraduate interested in AI agents and AI-native products. This site documents what he learns and builds in the open.
 
-Rather than leaving what he learns in notes, he pushes it to the point where it runs: read the source until it can be restated, turn the idea into a tool, then come back here to write it up. Public projects live on GitHub (https://github.com/HYDtomako), from agent tooling to reproductions of deep-learning basics.
+He writes about agent internals and deep-learning fundamentals and builds tools such as personal-agent, which runs on his computer. His public work is collected on the [projects page](/en/projects/).
 
-The rest is on the [about page](/en/about/): anime, music, and landscapes picked up on walks.
+The [about page](/en/about/) has his own introduction, including his interests in anime, music, games, and landscape photography.

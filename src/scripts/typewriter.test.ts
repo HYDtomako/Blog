@@ -42,3 +42,27 @@ test('typewriter respects reduced motion while rendering the full answer path', 
 	assert.equal(live.textContent, '无资料回答');
 	assert.equal(target.classList.contains('is-typing'), false);
 });
+
+test('a completed live answer can skip the remaining character animation', async (t) => {
+	const previousWindow = globalThis.window;
+	t.after(() => {
+		globalThis.window = previousWindow;
+	});
+	globalThis.window = {
+		matchMedia: () => ({ matches: false }),
+		setTimeout,
+		clearTimeout,
+	} as unknown as Window & typeof globalThis;
+	const target = elementStub();
+	const live = elementStub();
+	const typewriter = createTypewriter(target, live);
+	const answer = '这是一段已经返回的实时回答。'.repeat(80);
+	typewriter.append(answer);
+	const pending = typewriter.finish();
+	assert.equal(target.textContent, '');
+	typewriter.flush();
+	assert.equal(target.textContent, answer);
+	assert.equal(live.textContent, answer);
+	assert.equal(await pending, answer);
+	assert.equal(target.classList.contains('is-typing'), false);
+});

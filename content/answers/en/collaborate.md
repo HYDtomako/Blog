@@ -4,13 +4,11 @@ description: How to get in touch, and what is worth talking about.
 contentType: answer
 slug: collaborate
 tags: [collaboration, contact]
-llmSummary: Email HYDhyd0505@gmail.com, or open an issue or pull request on GitHub (HYDtomako); the natural topics are AI agent practice, open-source collaboration, and personal publishing setups.
+llmSummary: The About page has HYD’s public contact details. For a specific project, use its GitHub repository. Topics include AI agent practice, open-source work, and personal publishing.
 question: How can I collaborate with HYD?
-shortAnswer: Email HYDhyd0505@gmail.com, or open an issue or a pull request as HYDtomako on GitHub — AI agent practice, open-source collaboration, and publishing setups are all welcome.
+shortAnswer: Find contact details on the About page. For a specific project, use the Projects page to find its GitHub repository and open an issue or pull request.
 ---
 
-**The fastest route is email: HYDhyd0505@gmail.com.** You can also open an issue or a pull request on GitHub under HYDtomako, or reach out on QQ at 2804956879.
+For a conversation or collaboration, use the [contact details on the About page](/en/about/#about-contact). For a question or contribution about a specific project, find its repository on the [Projects page](/en/projects/) and open an issue or pull request.
 
-Worth talking about: AI agent practice — tool calling, long-term memory, multi-agent collaboration; splitting work and reviewing code on open-source projects; and personal sites and publishing. What exists today is listed on the [projects page](/en/projects/), so if something there looks worth doing together, just say so.
-
-Still a student, so replies may take a while, but every message gets read.
+Topics include agent engineering such as tool calling, long-term memory, and collaboration between agents, along with open-source work and personal publishing. If you have a project or idea, share a link and what you’d like to work on together.

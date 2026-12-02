@@ -156,7 +156,7 @@ Header wordmark: Spectral, from `site.config.mjs` `brand[locale].wordmark`. User
 - Respect keyboard: overlay ⌘K, form submit, chip triggers
 - Tint neutrals slightly; use `color-mix` for borders and focus halos
 - Keep the intro's blues inside the documented `--ds-*` set, and keep the intro on the home page only
-- Keep the sonar's blue in the signal layer (`#005fcc`, `#7fb4d8` in dark) and mix every ring from `--ink`
+- Keep the sonar's blue in the signal layer and the faint blue-gray perimeter wash. Mix the interior rings from `--ink`
 
 **Don't**
 

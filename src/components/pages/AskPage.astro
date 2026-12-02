@@ -5,6 +5,8 @@ import AskForm from '../AskForm.astro';
 import { breadcrumbJsonLd, webPageJsonLd } from '../../lib/public-data';
 import { localizedHref, localeFromPath, localePath, localePrefix } from '../../lib/locale';
 import { getSiteCopy, SITE_ORIGIN } from '../../lib/site-copy';
+import { isLocalAskPreview } from '../../scripts/ask-agent';
+import { TURNSTILE_SCRIPT_URL } from '../../scripts/turnstile-client';
 
 const locale = localeFromPath(Astro.url.pathname);
 const copy = getSiteCopy(locale);
@@ -28,7 +30,10 @@ const structuredData = [
 ];
 const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
 /** No remote Ask endpoint at build time means the page is a static-corpus search, not a live agent. */
-const liveAsk = Boolean(import.meta.env.PUBLIC_ASK_URL);
+const askEndpoint = import.meta.env.PUBLIC_ASK_URL ?? '';
+const liveAsk = Boolean(askEndpoint);
+const localPreview = isLocalAskPreview(Astro.url, askEndpoint);
+const onlineAskPath = new URL(askPath, SITE_ORIGIN).href;
 const askRuntimeJson = JSON.stringify(copy.askRuntime);
 const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 ---
@@ -41,6 +46,9 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
     contentType: 'page',
     slug: 'ask',
     llmSummary: askDescription,
+    head: turnstileSiteKey && !localPreview
+      ? [{ tag: 'link', attrs: { rel: 'preload', as: 'script', href: TURNSTILE_SCRIPT_URL } }]
+      : [],
   }}
 >
   {structuredData.map((value) => (
@@ -51,6 +59,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
     data-ask-runtime={askRuntimeJson}
     data-ask-search-labels={askSearchLabelsJson}
     data-ask-live={liveAsk ? 'true' : 'false'}
+    data-ask-endpoint={askEndpoint}
     data-site-locale={locale}
     data-site-origin={SITE_ORIGIN}
     data-ask-index-href={searchIndexHref}
@@ -71,16 +80,21 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
       </div>
     </section>
 
-    <p class="ask-privacy">
+    <p class="ask-privacy" id="ask-privacy" hidden={localPreview}>
       {liveAsk ? copy.ask.privacyNote : UI.ask.staticNote}
     </p>
+    {liveAsk && (
+      <p class="ask-privacy" id="ask-preview-note" hidden={!localPreview}>
+        {UI.askRuntime.previewNotice} <a id="ask-online-link" class="machine-link" href={onlineAskPath}>{UI.askRuntime.previewOnlineLink}</a>
+      </p>
+    )}
 
     <section class="ask-agent-panel" id="ask-agent-panel" aria-labelledby="ask-agent-heading" hidden>
       <div class="ask-agent-head">
         <span class="agent-note" id="ask-agent-heading"><Icon name="spark" size={13} /> <span id="ask-answer-source">{UI.askRuntime.curatedSource}</span></span>
         <span class="mono" id="ask-agent-status">{UI.ask.readyStatus}</span>
       </div>
-      {turnstileSiteKey && (
+      {turnstileSiteKey && !localPreview && (
         <div
           id="ask-turnstile"
           class="ask-turnstile-slot"
@@ -105,6 +119,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
         </div>
         <div id="ask-agent-answer" aria-hidden="true"></div>
         <div id="ask-agent-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+        <button type="button" id="ask-retry" class="chip" hidden>{UI.askSearch.retry}</button>
         {liveAsk && (
           <div id="ask-live-fallback" hidden>
             <button type="button" id="ask-live-fallback-button" class="chip">
@@ -129,21 +144,25 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
     </div>
   </div>
 
-  {turnstileSiteKey && (
-    <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
-  )}
-
   <script>
-	import { askPublicAgent, createLiveAskFallback, PublicAskError } from '../../scripts/ask-agent';
+	import { askPublicAgent, createLiveAskFallback, isLocalAskPreview, PublicAskError } from '../../scripts/ask-agent';
 	import { createAskPendingController } from '../../scripts/ask-pending';
 	import { createAskSearch } from '../../scripts/ask-search';
 	import type { AnswerResult } from '../../scripts/ask-search';
 	import { resolveSameOriginSource } from '../../scripts/source-link';
 	import { createTypewriter } from '../../scripts/typewriter';
-	import { createTurnstileChallenge, waitForTurnstile } from '../../scripts/turnstile-client';
+	import { createTurnstileChallenge, TurnstileVerificationError, waitForTurnstile } from '../../scripts/turnstile-client';
 
 	const pageRoot = document.querySelector('.ask-page');
-	const liveAskConfigured = pageRoot instanceof HTMLElement && pageRoot.dataset.askLive === 'true';
+	const endpoint = pageRoot instanceof HTMLElement ? pageRoot.dataset.askEndpoint || '' : '';
+	const localPreview = isLocalAskPreview(new URL(location.href), endpoint);
+	const liveAskConfigured = Boolean(endpoint) && !localPreview;
+	const privacyNote = document.getElementById('ask-privacy');
+	const previewNote = document.getElementById('ask-preview-note');
+	const onlineLink = document.querySelector<HTMLAnchorElement>('#ask-online-link');
+	if (privacyNote) privacyNote.hidden = localPreview;
+	if (previewNote) previewNote.hidden = !localPreview;
+	const onlineAskUrl = onlineLink?.href;
 	const rt = JSON.parse((pageRoot instanceof HTMLElement && pageRoot.dataset.askRuntime) || '{}') as {
 		thinkingMessages: string[];
 		verifyingLive: string;
@@ -163,6 +182,8 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 		findingContent: string;
 		challengeUnavailable: string;
 		challengeScriptFailed: string;
+		challengeFailed: string;
+		challengeTimedOut: string;
 		organizingAnswer: string;
 		emptyAnswer: string;
 		answerDone: string;
@@ -191,6 +212,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 	const agentPendingText = document.getElementById('ask-agent-pending-text');
 	const turnstileLoading = document.getElementById('ask-turnstile-loading');
 	const agentStatus = document.getElementById('ask-agent-status');
+	const retryButton = document.getElementById('ask-retry');
 	const answerSource = document.getElementById('ask-answer-source');
 	const answerFootPrimary = document.getElementById('ask-answer-foot-primary');
 	const answerFootSecondary = document.getElementById('ask-answer-foot-secondary');
@@ -200,6 +222,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 	const turnstileContainer = document.getElementById('ask-turnstile');
 	let turnstileChallenge: ReturnType<typeof createTurnstileChallenge> | null = null;
 	let activeRequest: AbortController | null = null;
+	let retryQuery: string | undefined;
 	let answerRun = 0;
 	const typewriter = agentAnswer instanceof HTMLElement
 		? createTypewriter(agentAnswer, agentLive instanceof HTMLElement ? agentLive : undefined)
@@ -215,7 +238,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 				})
 			: null;
 	const liveFallback =
-		liveFallbackContainer instanceof HTMLElement && liveFallbackButton instanceof HTMLElement
+		liveAskConfigured && liveFallbackContainer instanceof HTMLElement && liveFallbackButton instanceof HTMLElement
 			? createLiveAskFallback({
 					container: liveFallbackContainer,
 					button: liveFallbackButton,
@@ -239,6 +262,11 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 		if (query) url.searchParams.set('q', query);
 		else url.searchParams.delete('q');
 		history.replaceState(null, '', url);
+		if (localPreview && onlineLink && onlineAskUrl) {
+			const publicUrl = new URL(onlineAskUrl);
+			if (query) publicUrl.searchParams.set('q', query);
+			onlineLink.href = publicUrl.href;
+		}
 	};
 
 	const setActiveChip = (query: string) => {
@@ -257,10 +285,11 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 		panel?.classList.add('ask-panel-visible');
 	};
 
-	const renderAnswerLinks = (text: string) => {
+	const renderAnswerLinks = (text: string, curated = false) => {
 		if (!(agentAnswer instanceof HTMLElement)) return;
 		const answerElement = agentAnswer;
 		answerElement.replaceChildren();
+		answerElement.removeAttribute('aria-hidden');
 		
 		const processText = (str: string) => {
 			const boldMatcher = /\*\*(.*?)\*\*/g;
@@ -286,7 +315,8 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 				const index = match.index ?? 0;
 				processText(text.slice(offset, index));
 				const candidate = match[2] || match[0];
-				const safeUrl = resolveSameOriginSource(candidate, siteOrigin);
+				const localUrl = curated ? resolveSameOriginSource(candidate, window.location.origin, true) : null;
+				const safeUrl = localUrl ?? resolveSameOriginSource(candidate, siteOrigin);
 				if (!safeUrl) {
 					processText(match[1] || match[0]);
 					offset = index + match[0].length;
@@ -317,6 +347,10 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 	};
 
 	const errorMessage = (error: unknown) => {
+		if (error instanceof TurnstileVerificationError) {
+			return error.reason === 'timeout' ? rt.challengeTimedOut : rt.challengeFailed;
+		}
+		if (error instanceof DOMException && error.name === 'TimeoutError') return rt.timeout;
 		if (error instanceof PublicAskError) {
 			if (error.code.includes('limit') || error.status === 429) return rt.rateLimited;
 			if (error.status === 504 || error.code.includes('timeout')) return rt.timeout;
@@ -341,30 +375,41 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 	const showCuratedAnswer = async (answer: AnswerResult) => {
 		if (!(agentPanel instanceof HTMLElement) || !typewriter) return;
 		activeRequest?.abort();
+		activeRequest = null;
 		const run = ++answerRun;
+		pending?.hide();
+		liveFallback?.hide();
+		setTurnstileLoading(false);
+		if (turnstileContainer instanceof HTMLElement) turnstileContainer.hidden = true;
+		retryQuery = undefined;
+		if (retryButton) retryButton.hidden = true;
 		setAnswerMode('curated');
 		agentPanel.hidden = false;
 		panel?.classList.add('hide-curated-answers');
 		if (agentStatus) agentStatus.textContent = rt.showingCurated;
 		setGenerating(false);
 		const text = answer.full || answer.a;
+		agentAnswer?.setAttribute('aria-hidden', 'true');
 		await typewriter.show(text);
 		if (run !== answerRun) return;
-		renderAnswerLinks(text);
+		renderAnswerLinks(text, true);
 		if (agentStatus) agentStatus.textContent = rt.curatedDone;
 		liveFallback?.show(answer.q);
 	};
 
 	const runAgent = async (query: string) => {
-		if (!(agentPanel instanceof HTMLElement) || !(agentAnswer instanceof HTMLElement) || !typewriter) return;
+		if (!liveAskConfigured || !(agentPanel instanceof HTMLElement) || !(agentAnswer instanceof HTMLElement) || !typewriter) return;
 		activeRequest?.abort();
 		const controller = new AbortController();
 		activeRequest = controller;
 		const run = ++answerRun;
+		retryQuery = undefined;
+		if (retryButton) retryButton.hidden = true;
 		setAnswerMode('live');
 		liveFallback?.hide();
 		agentPanel.hidden = false;
 		panel?.classList.remove('hide-curated-answers');
+		agentAnswer.setAttribute('aria-hidden', 'true');
 		typewriter.reset();
 		const needsTurnstile =
 			turnstileContainer instanceof HTMLElement && Boolean(turnstileContainer.dataset.sitekey);
@@ -387,13 +432,15 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 				if (!turnstileChallenge) {
 					let api;
 					try {
-						api = await waitForTurnstile();
+						api = await waitForTurnstile(18_000, controller.signal);
 					} catch {
+						controller.signal.throwIfAborted();
 						throw new PublicAskError(
 							'CHALLENGE_UNAVAILABLE',
 							rt.challengeScriptFailed,
 						);
 					}
+					controller.signal.throwIfAborted();
 					turnstileChallenge = createTurnstileChallenge({
 						container: turnstileContainer,
 						siteKey: turnstileContainer.dataset.sitekey,
@@ -402,7 +449,8 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 					});
 					setTurnstileLoading(false);
 				}
-				const token = await turnstileChallenge.getToken();
+				const token = await turnstileChallenge.getToken(controller.signal);
+				controller.signal.throwIfAborted();
 				setTurnstileLoading(false);
 				turnstileContainer.hidden = true;
 				pending?.show('think');
@@ -410,6 +458,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 				return token;
 			};
 				await askPublicAgent(query, {
+					endpoint,
 					signal: controller.signal,
 					language: siteLocale,
 				getTurnstileToken,
@@ -420,6 +469,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 					serviceUnavailable: rt.serviceUnavailable,
 				},
 				onDelta(delta) {
+						if (run !== answerRun || controller.signal.aborted) return;
 					if (!receivedDelta) {
 						receivedDelta = true;
 						pending?.hide();
@@ -430,9 +480,9 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 				},
 			});
 			const emptyAnswer = rt.emptyAnswer;
-			if (!answer) await typewriter.show(emptyAnswer);
-			await typewriter.finish();
 			if (run !== answerRun) return;
+			if (!answer) typewriter.append(emptyAnswer);
+			typewriter.flush();
 			renderAnswerLinks(answer || emptyAnswer);
 			if (agentStatus) agentStatus.textContent = rt.answerDone;
 		} catch (error) {
@@ -442,18 +492,28 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 			if (turnstileContainer instanceof HTMLElement) turnstileContainer.hidden = true;
 			if (controller.signal.aborted) {
 				await typewriter.show(answer || rt.stoppedText);
-				if (agentStatus) agentStatus.textContent = rt.stoppedStatus;
+				if (run === answerRun && agentStatus) agentStatus.textContent = rt.stoppedStatus;
 			} else {
 				await typewriter.show(errorMessage(error));
-				if (agentStatus) agentStatus.textContent = rt.temporarilyUnavailable;
+				if (run === answerRun) {
+					if (agentStatus) agentStatus.textContent = rt.temporarilyUnavailable;
+					retryQuery = query;
+					if (retryButton) retryButton.hidden = false;
+				}
 			}
 		} finally {
 			if (activeRequest === controller) activeRequest = null;
-			setGenerating(false);
-			if (!receivedDelta) pending?.hide();
-			setTurnstileLoading(false);
+			if (run === answerRun) {
+				setGenerating(false);
+				if (!receivedDelta) pending?.hide();
+				setTurnstileLoading(false);
+			}
 		}
 	};
+
+	retryButton?.addEventListener('click', () => {
+		if (retryQuery) void runAgent(retryQuery);
+	});
 
 	if (input instanceof HTMLTextAreaElement && results instanceof HTMLElement) {
 		const search = createAskSearch(input, results, {
@@ -470,6 +530,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 
 		const renderCuratedFor = async (query: string) => {
 			await search.loadSearchData();
+			if (input.value.trim() !== query) return false;
 			const answer = search.getExactAnswer(query);
 			if (!answer) return false;
 			await showCuratedAnswer(answer);
@@ -478,12 +539,13 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 
 		/** Entry points share one path: curated answer when one matches, live agent otherwise. */
 		const runCuratedOrAgent = async (query: string) => {
+			query = query.trim();
 			if (await renderCuratedFor(query)) return;
-			if (liveAskConfigured) void runAgent(query);
+			if (input.value.trim() === query) void runAgent(query);
 		};
 
 		const params = new URLSearchParams(window.location.search);
-		const initial = Array.from(params.get('q') ?? '').slice(0, input.maxLength).join('');
+		const initial = Array.from(params.get('q') ?? '').slice(0, input.maxLength).join('').trim();
 		if (initial) {
 			search.setQuery(initial);
 			resizeInput();
@@ -491,9 +553,8 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 			syncQueryToUrl(initial);
 		}
 
-		void search.loadSearchData(true).then(() => {
-			if (initial) void runCuratedOrAgent(initial);
-		});
+		if (initial) void runCuratedOrAgent(initial);
+		else void search.loadSearchData();
 		requestAnimationFrame(() => input.focus({ preventScroll: true }));
 
 		input.addEventListener('input', () => {
@@ -505,11 +566,17 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 			if (!matchesChip) setActiveChip('');
 			syncQueryToUrl(query);
 			
-			// 如果有精确匹配的策展答案，则保持或渲染；否则隐藏策展内容框
-			const exactAnswer = search.getExactAnswer(query);
-			if (!exactAnswer) {
-				if (agentPanel) agentPanel.hidden = true;
+			if (agentPanel instanceof HTMLElement && !agentPanel.hidden) {
+				answerRun += 1;
+				agentPanel.hidden = true;
 				liveFallback?.hide();
+				retryQuery = undefined;
+				if (retryButton) retryButton.hidden = true;
+				pending?.hide();
+				typewriter?.reset();
+				setGenerating(false);
+				setTurnstileLoading(false);
+				if (turnstileContainer instanceof HTMLElement) turnstileContainer.hidden = true;
 				panel?.classList.remove('hide-curated-answers');
 				if (activeRequest) {
 					activeRequest.abort();
@@ -553,3 +620,12 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 	}
   </script>
 </StarlightPage>
+
+<style>
+	#ask-retry[hidden] {
+		display: none;
+	}
+	#ask-retry {
+		margin-top: .85rem;
+	}
+</style>

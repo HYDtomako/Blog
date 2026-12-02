@@ -297,15 +297,14 @@ export type UiCopy = {
 		errors: Record<LinksErrorCode, string>;
 	};
 	footer: {
-		content: string;
-		site: string;
-		agentFriendly: string;
-		topics: string;
-		answers: string;
-		/** Series links carry a prefix so they cannot read as a duplicate of the collection above them. */
-		seriesLink: (title: string) => string;
-		badge: string;
-	};	theme: {
+		navigation: string;
+		notes: string;
+		resources: string;
+		agentLinks: string;
+		agentGuide: string;
+		tagline: string;
+	};
+	theme: {
 		light: string;
 		dark: string;
 		toggleAria: (next: string) => string;
@@ -330,6 +329,10 @@ export type UiCopy = {
 		findingContent: string;
 		challengeUnavailable: string;
 		challengeScriptFailed: string;
+		challengeFailed: string;
+		challengeTimedOut: string;
+		previewNotice: string;
+		previewOnlineLink: string;
 		organizingAnswer: string;
 		emptyAnswer: string;
 		answerDone: string;

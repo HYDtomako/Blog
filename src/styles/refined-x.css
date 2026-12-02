@@ -85,12 +85,6 @@ body {
   /* Span the whole document, not just one viewport, so long pages stay graded. */
   background-size: 100% 100%;
 }
-/* Writing and notes lists are long enough that a document-sized wash ends on
-   flat white at the footer. Keep the same canvas pinned to the viewport. */
-html[data-page-canvas='list'] body {
-  background-attachment: fixed;
-  background-size: 100% 100vh;
-}
 ::selection {
   background: var(--ink);
   color: var(--bg);
@@ -375,63 +369,6 @@ h4 {
   background: var(--bg-sunken);
 }
 
-/* footer */
-.footer {
-  margin-top: auto;
-  border-top: 1px solid var(--line);
-  padding: 56px 0 64px;
-}
-.footer-grid {
-  display: grid;
-  grid-template-columns: 1.6fr 1fr 1fr 1fr;
-  gap: 40px;
-}
-.footer h4 {
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--faint);
-  font-weight: 500;
-  margin: 0 0 16px;
-}
-.footer ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.footer li a {
-  font-size: 14px;
-  color: var(--muted);
-}
-.footer li a:hover {
-  color: var(--ink);
-}
-.footer-bottom {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 48px;
-  padding-top: 24px;
-  border-top: 1px solid var(--line-soft);
-  color: var(--faint);
-  font-size: 12.5px;
-}
-.footer-bottom .mono {
-  font-family: var(--mono);
-}
-.footer-brand {
-  margin-bottom: 14px;
-}
-.footer-description {
-  color: var(--muted);
-  font-size: 14px;
-  max-width: 300px;
-  line-height: 1.6;
-}
 .machine-link {
   font-size: 13px;
 }
@@ -1851,6 +1788,55 @@ p.index-aside-link + ol.post-list {
 }
 .about-markdown a:hover {
   text-decoration-color: var(--ink);
+}
+
+.about-photo-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  max-width: 34rem;
+  margin: 22px 0 6px;
+}
+.about-markdown a.about-photo-preview {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  text-decoration: none;
+}
+.about-photo-image {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-sunken);
+  aspect-ratio: 4 / 3;
+}
+.about-photo-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--duration-mid) var(--ease-out-quart);
+}
+.about-photo-preview:hover img, .about-photo-preview:focus-visible img {
+  transform: scale(1.035);
+}
+.about-photo-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+  font-family: var(--serif);
+  font-size: 14px;
+}
+.about-photo-caption span {
+  color: var(--muted);
+  font-family: var(--sans);
+}
+@media (prefers-reduced-motion: reduce) {
+  .about-photo-preview:hover img, .about-photo-preview:focus-visible img {
+    transform: none;
+  }
 }
 
 /* Social network chips — link lists in the profile resume */
@@ -3300,10 +3286,6 @@ body:has(.overlay[open]) {
   }
   .course-cabinet {
     grid-template-columns: 1fr;
-  }
-  .footer-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 32px;
   }
   .pillars {
     grid-template-columns: 1fr;

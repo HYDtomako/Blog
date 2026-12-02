@@ -230,12 +230,12 @@ test('the list template clamps summaries and only renders pagination controls th
 	const cards = readFileSync(new URL('../components/ArticleCards.astro', import.meta.url), 'utf8');
 	const pagination = readFileSync(new URL('../components/WritingPagination.astro', import.meta.url), 'utf8');
 	assert.match(cards, /listSummary\(/);
-	assert.match(cards, /-webkit-line-clamp:\s*3/);
+	assert.match(cards, /-webkit-line-clamp:\s*2/);
+	assert.match(cards, /class="post-card"/);
 	assert.match(cards, /border:\s*1px solid var\(--line\)/);
-	assert.match(cards, /background:\s*transparent/);
-	assert.match(cards, /color-mix\(in srgb, var\(--ink\) 3%, transparent\)/);
-	assert.doesNotMatch(cards, /background:\s*var\(--surface\)/);
-	assert.match(cards, /border-radius:\s*var\(--r-lg\)/);
+	assert.match(cards, /border-radius:\s*6px/);
+	assert.match(cards, /<time datetime=\{date\}/);
+	assert.match(cards, /collectionTagHref\(collection, slug, 1, locale\)/);
 	assert.match(cards, /tags\.length > 0/);
 	const css = readFileSync(new URL('../styles/refined-x.css', import.meta.url), 'utf8');
 	const capsule = css.slice(css.indexOf('.tag-capsule {'), css.indexOf('.tag-capsule {') + 700);
@@ -243,7 +243,6 @@ test('the list template clamps summaries and only renders pagination controls th
 	assert.match(capsule, /background:\s*transparent/);
 	assert.match(css, /\.tag-capsule\[aria-current="page"\][\s\S]*?background:\s*var\(--bg-sunken\)/);
 	assert.doesNotMatch(capsule, /color-mix/);
-	assert.match(css, /html\[data-page-canvas='list'\] body\s*\{[^}]*background-attachment:\s*fixed/);
 	assert.match(pagination, /paginationControls\(/);
 	assert.match(pagination, /controls\.showNext/);
 	assert.match(pagination, /controls\.showPrevious/);
