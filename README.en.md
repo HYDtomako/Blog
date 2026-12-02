@@ -6,7 +6,7 @@ A personal publishing site that serves people and agents from one source: Markdo
 an editorial website plus machine-readable surfaces (`llms.txt`, Markdown mirrors, JSON APIs,
 OpenAPI, RSS) come out.
 
-This repository is meant to be used as a **template**. Clone it, then work through
+Start from the [`template` branch](https://github.com/HYDtomako/Blog/tree/template), then work through
 [Make it yours](#make-it-yours) and replace every piece of the sample identity with your own.
 
 - Live example: <https://hydblog.xyz/>
@@ -34,8 +34,7 @@ Live Ask) and D1, GitHub Actions for CI. Node.js 24+ is required.
 ## Quick start
 
 ```sh
-git clone https://github.com/HYDtomako/Blog.git my-blog
-# or: npx degit HYDtomako/Blog my-blog
+git clone --branch template --single-branch https://github.com/HYDtomako/Blog.git my-blog
 cd my-blog
 npm install
 npm run dev

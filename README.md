@@ -5,8 +5,8 @@
 一份内容，同时服务人和 Agent：写 Markdown 与 YAML，产出给人阅读的站点，以及给搜索引擎和 AI Agent
 读取的机器可读接口（`llms.txt`、Markdown 镜像、JSON API、OpenAPI、RSS）。
 
-这个仓库是当**模板**用的：克隆下来，照着 [改成你自己的站点](#改成你自己的站点) 走一遍，把所有示例身份
-换成你自己的信息即可。
+从 [`template` 分支](https://github.com/HYDtomako/Blog/tree/template) 开始，按 [改成你自己的站点](#改成你自己的站点)
+把示例身份换成你的信息。这个仓库的默认分支 `main` 用于个人站点。
 
 - 在线示例：<https://hydblog.xyz/>
 - 上游项目：[Refined-X](https://github.com/tower1229/Refined-X) —— [官方演示](https://demo.refined-x.com/)
@@ -32,8 +32,7 @@ Workers（站点静态资源、统计接口、留言板、友链墙、Live Ask�
 ## 快速开始
 
 ```sh
-git clone https://github.com/HYDtomako/Blog.git my-blog
-# 或者：npx degit HYDtomako/Blog my-blog
+git clone --branch template --single-branch https://github.com/HYDtomako/Blog.git my-blog
 cd my-blog
 npm install
 npm run dev
@@ -106,7 +105,7 @@ overlay 的字段会覆盖默认值。
 | ------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `person.yaml`      | `name`、`aliases`、`title`、`bio`、`stats`、`knowsAbout`、`capabilities`、`timeline`、`location`、`qq`、`links`——首页首屏、关于页和 `/api/profile.json` 背后的结构化资料 |
 | `cooperation.yaml` | 合作说明的 `title`、`description`、`contact`                                                                 |
-| `resume.md`        | Frontmatter（`title`、`description`、`tags`、`llmSummary`）加正文，构成关于页正文。社交链接列表会渲染成图标按钮，指向图片的链接会在新标签页打开 |
+| `resume.md`        | Frontmatter（`title`、`description`、`tags`、`llmSummary`）加正文，构成关于页正文。社交链接列表会渲染成图标按钮，指向 `/asset/` 图片的链接会打开照片查看器，单独列成清单会显示缩略图 |
 
 每种语言一个目录（`content/profile/zh-CN/…`、`content/profile/en/…`）。用不到的字段——比如
 `education`、`educationHistory`——直接不写就行。
