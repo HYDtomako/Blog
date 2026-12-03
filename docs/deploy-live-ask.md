@@ -124,6 +124,12 @@ npm run test:mcp-protocol
 
 Product-client acceptance (Claude Code modern + Codex CLI legacy on the same synthetic mock) is recorded in [`docs/mcp-client-support-matrix.md`](mcp-client-support-matrix.md). Extended clients (Cursor, Responses API, Claude platform exceptions, Gemini, …) remain `not_run` and must not be marketed as verified. Controlled staging / real-model smoke is a separate authorized step.
 
+## How live answers use public content
+
+Summarized answers use the visitor's full question, the public document and project catalogues, and passages from AI Search. The Worker can search again using more focused wording, answer multiple requests in their original order, and cite public sources for each supported part. It explains gaps when public evidence covers only part of the question. List-only clients use the direct search path.
+
+After a live browser answer, **Follow up** includes a short excerpt from the prior question and answer with the next request. The browser keeps the excerpt in the current page's memory. **New question** clears the context.
+
 ## Troubleshooting
 
 | Symptom | Likely cause | What to do |
@@ -138,6 +144,8 @@ Product-client acceptance (Claude Code modern + Codex CLI legacy on the same syn
 | Demo vs full confusion | Demo omits learning queue / `LEARNING_EXPORT_TOKEN` and sets `PERSIST_INTERACTIONS=false` | Use the matching wrangler file and secret list |
 | `typecheck` / deploy persona stale | Persona not synced | `npm run sync:persona` (also runs on `predeploy`) |
 | Machine MCP clients unauthorized | Expecting browser Turnstile path | Anonymous MCP gets retrieval; generated browser answers need Turnstile + budget |
+
+If similar questions in different languages keep missing relevant material, check the index with `/health?check=search` and verify the relevant pages are indexed. The Worker prefers passages meeting the deployment's `MIN_GROUNDING_SCORE` (default `0.48`) and considers matches down to `0.30` when stronger passages are unavailable. A retrieved passage still has to support the answer.
 
 ## Boundaries
 

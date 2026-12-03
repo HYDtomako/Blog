@@ -6,7 +6,7 @@ import {
   type NlWebRequest,
   type NlWebResult,
 } from "./protocol.ts";
-import { deriveAnonymousActor } from "./actor.ts";
+import { deriveAnonymousActor, MissingActorKeyError } from "./actor.ts";
 import { RequestEnvelopeProblem } from "./request-envelope.ts";
 import { verifyBrowserChallenge, type AccessClass } from "./access-guard.ts";
 import {
@@ -24,7 +24,6 @@ import {
 } from "./usage-governor.ts";
 import { authenticateMachineCredential, type TrustedMachineKey } from "./api-keys.ts";
 import { redactValue, type CredentialCategory } from "./content-policy.ts";
-import { buildBoundedModelContext } from "./model-context.ts";
 import { messageText } from "./model-response.ts";
 import { DeadlineExceeded, RequestCancelled, RequestDeadline } from "./deadline.ts";
 import {
@@ -35,7 +34,10 @@ import {
   type ExactCache,
 } from "./exact-cache.ts";
 import { getKnowledgeVersion } from "./knowledge-version.ts";
-import { aiSearchOptions, RETRIEVAL_CONFIG, sourceResults } from "./retrieval.ts";
+import { aiSearchOptions, FALLBACK_GROUNDING_SCORE, resolveMinGroundingScore, RETRIEVAL_CONFIG, sourceResults } from "./retrieval.ts";
+import { answerEvidence, answerInstructions, loadSiteCatalog, type Evidence } from "./ask-recovery.ts";
+import { mergeRetriedParts, parseAnswerPlan, renderAnswerPlan, searchTextForAsk, type AnswerPart } from "./ask-answer-plan.ts";
+import { askQueryInstructions, readAskQueries } from "./ask-query-planner.ts";
 import { selectNoReferenceAnswer } from "./no-reference-answer.ts";
 import {
   classifyRequestViolation,
@@ -47,7 +49,6 @@ import { runPreAuthChecks } from "./pre-auth.ts";
 import {
   answerCacheIdentity,
   generationBudgetFallback,
-  modelInstructions,
   publicMessage,
   resolveInstancePolicy,
   type InstancePolicy,
@@ -91,9 +92,11 @@ class OutputProblem extends Error {
 }
 
 const jsonHeaders = { "content-type": "application/json; charset=utf-8" };
-const PROMPT_VERSION = "public-ask-v2";
+const PROMPT_VERSION = "public-ask-v14";
 const AI_SEARCH_TIMEOUT_MS = 15_000;
-const OUTPUT_LIMITS = { sourceCharacters: 1200, contextBytes: 10 * 1024, maxTokens: 1200, responseBytes: 128 * 1024 };
+const AI_SEARCH_RETRY_TIMEOUT_MS = 4_000;
+const NO_TOKEN_USAGE: TokenUsage = { promptTokens: null, completionTokens: null, totalTokens: null };
+const OUTPUT_LIMITS = { sourceCharacters: 1200, contextBytes: 10 * 1024, maxTokens: 1600, responseBytes: 128 * 1024 };
 
 export type AskRuntime = {
   cache?: ExactCache;
@@ -112,19 +115,14 @@ type CachedAnswer = {
   redactionCategories: CredentialCategory[];
 };
 
-async function generateSummary(
-  request: NlWebRequest,
-  sources: NlWebResult[],
+async function callModel(
+  question: string,
+  instructions: string,
   env: Env,
   policy: InstancePolicy,
   signal: AbortSignal,
+  maxTokens: number,
 ): Promise<{ text: string; usage: TokenUsage }> {
-  if (sources.length === 0) {
-    return {
-      text: selectNoReferenceAnswer(Math.random, policy.language),
-      usage: { promptTokens: null, completionTokens: null, totalTokens: null },
-    };
-  }
   // DeepSeek directly: this instance's AI Gateway rejects unauthenticated requests
   // (Authenticated Gateway), and the Worker already carries its own quotas and privacy controls.
   const endpoint = "https://api.deepseek.com/chat/completions";
@@ -144,11 +142,12 @@ async function generateSummary(
     body: JSON.stringify({
       model: env.DEEPSEEK_MODEL,
       thinking: { type: "disabled" },
-      temperature: 0.2,
-      max_tokens: 1200,
+      temperature: 0.1,
+      max_tokens: maxTokens,
+      response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: modelInstructions(policy, buildBoundedModelContext(sources)) },
-        { role: "user", content: request.query.text },
+        { role: "system", content: instructions },
+        { role: "user", content: question },
       ],
     }),
     signal,
@@ -166,6 +165,15 @@ async function generateSummary(
       completionTokens: payload.usage?.completion_tokens ?? null,
       totalTokens: payload.usage?.total_tokens ?? null,
     },
+  };
+}
+
+function combineUsage(first: TokenUsage, second: TokenUsage): TokenUsage {
+  const sum = (a: number | null, b: number | null) => a === null && b === null ? null : (a ?? 0) + (b ?? 0);
+  return {
+    promptTokens: sum(first.promptTokens, second.promptTokens),
+    completionTokens: sum(first.completionTokens, second.completionTokens),
+    totalTokens: sum(first.totalTokens, second.totalTokens),
   };
 }
 
@@ -323,10 +331,21 @@ export async function executeAskAction(
     language: responseLanguage,
   });
   
-  const actorId = await deriveAnonymousActor(
-    remoteIp,
-    env.ACTOR_HMAC_KEY,
-  );
+  let actorId: string;
+  try {
+    actorId = await deriveAnonymousActor(
+      remoteIp,
+      env.ACTOR_HMAC_KEY,
+    );
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: error instanceof MissingActorKeyError ? "actor_key_missing" : "actor_derivation_failed",
+      requestId,
+      route,
+      errorType: errorType(error),
+    }));
+    return internalErrorRejection(responseLanguage);
+  }
 
   if (!context.preAuthCompleted) {
     const preAuth = await runPreAuthChecks(
@@ -529,41 +548,12 @@ export async function executeAskAction(
       }
     }
     const normalizedQuery = parsed.query.text.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+    const firstSearch = searchTextForAsk(parsed.query.text);
     const language = policy.language;
     const normalizedModes = [...modes].sort();
     const requestRedaction = redactValue(parsed);
     const cacheAllowed = requestRedaction.categories.length === 0 && Boolean(exactCache);
-    const retrievalKey = await buildCacheRequest("retrieval", knowledgeVersion, {
-      query: normalizedQuery,
-      language,
-      mode: normalizedModes,
-      retrieval: RETRIEVAL_CONFIG,
-    });
-    let retrievalMiss = true;
-    let sources: NlWebResult[] | null = null;
-    if (cacheAllowed && exactCache) {
-      const cached = await readExactCache<{ sources: NlWebResult[] }>(exactCache, retrievalKey);
-      if (cached.status === "hit" && Array.isArray(cached.value?.sources)) {
-        sources = cached.value.sources;
-        retrievalMiss = false;
-      } else if (cached.status === "error" || cached.status === "hit") {
-        console.warn(JSON.stringify({ event: "cache_error", requestId, cacheType: "retrieval", operation: "read" }));
-      }
-    }
-    if (!sources) {
-      let search: AiSearchSearchResponse;
-      try {
-        search = await deadline.run("ai_search", AI_SEARCH_TIMEOUT_MS, () => env.PUBLIC_CONTENT.search({
-          query: parsed.query.text,
-          ai_search_options: aiSearchOptions(),
-        }));
-      } catch (error) {
-        if (error instanceof DeadlineExceeded) throw new UpstreamProblem("AI_SEARCH_TIMEOUT");
-        if (error instanceof RequestCancelled) throw error;
-        throw new UpstreamProblem("AI_SEARCH_FAILED");
-      }
-      sources = sourceResults(search, policy.siteUrl);
-    }
+    const summarize = modes.includes("summarize");
     const answerKey = await buildCacheRequest("answer", knowledgeVersion, {
       query: normalizedQuery,
       language,
@@ -577,7 +567,7 @@ export async function executeAskAction(
       output: OUTPUT_LIMITS,
     });
     let cachedAnswer: CachedAnswer | null = null;
-    if (cacheAllowed && exactCache && modes.includes("summarize") && sources.length > 0) {
+    if (cacheAllowed && exactCache && summarize) {
       const cached = await readExactCache<CachedAnswer>(exactCache, answerKey);
       if (
         cached.status === "hit" &&
@@ -589,51 +579,180 @@ export async function executeAskAction(
         console.warn(JSON.stringify({ event: "cache_error", requestId, cacheType: "answer", operation: "read" }));
       }
     }
-    let generated: { text: string; usage: TokenUsage };
-    let generationDegraded = false;
-    try {
-      if (cachedAnswer) {
-        generated = { text: cachedAnswer.text, usage: cachedAnswer.usage };
-      } else if (modes.includes("summarize") && sources.length > 0) {
-        let reserved: boolean;
-        try {
-          reserved = await storage(() => reserveGeneration(env.DB, generationLimit, budgetNow));
-        } catch (error) {
-          console.error(JSON.stringify({ event: "generation_budget_error", requestId, errorType: errorType(error) }));
-          throw new UsageProblem("GENERATION_RESERVE_FAILED");
+    const retrievalKey = await buildCacheRequest("retrieval", knowledgeVersion, {
+      query: firstSearch.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase(),
+      language,
+      mode: normalizedModes,
+      retrieval: RETRIEVAL_CONFIG,
+    });
+    let retrievalMiss = true;
+    const groundingFloor = resolveMinGroundingScore(env);
+    /** Index-side floor: broad enough for both the strict filter and the rescued one. */
+    const retrievalFloor = Math.min(FALLBACK_GROUNDING_SCORE, groundingFloor);
+    const searchContent = (query: string, timeMs: number) =>
+      deadline.run("ai_search", timeMs, () => env.PUBLIC_CONTENT.search({
+        query,
+        ai_search_options: aiSearchOptions(retrievalFloor),
+      }));
+    const searchScore = (source: NlWebResult) =>
+      (source.grounding as { score?: number } | undefined)?.score ?? 0;
+    let originalSources: NlWebResult[] | null = null;
+    let retrievalProblem: UpstreamProblem | undefined;
+    if (!cachedAnswer && cacheAllowed && exactCache) {
+      const cached = await readExactCache<{ sources: NlWebResult[] }>(exactCache, retrievalKey);
+      if (cached.status === "hit" && Array.isArray(cached.value?.sources)) {
+        originalSources = cached.value.sources;
+        retrievalMiss = false;
+      } else if (cached.status === "error" || cached.status === "hit") {
+        console.warn(JSON.stringify({ event: "cache_error", requestId, cacheType: "retrieval", operation: "read" }));
+      }
+    }
+    if (!cachedAnswer && !originalSources) {
+      try {
+        const search = await searchContent(firstSearch, AI_SEARCH_TIMEOUT_MS);
+        originalSources = sourceResults(search, policy.siteUrl, groundingFloor);
+        if (originalSources.length === 0 && retrievalFloor < groundingFloor) {
+          originalSources = sourceResults(search, policy.siteUrl, retrievalFloor);
         }
-        if (!reserved) {
-          generationDegraded = true;
-          generated = {
-            text: generationBudgetFallback(policy.language, sources),
-            usage: { promptTokens: null, completionTokens: null, totalTokens: null },
-          };
-        } else {
+      } catch (error) {
+        if (error instanceof RequestCancelled) throw error;
+        retrievalProblem = new UpstreamProblem(error instanceof DeadlineExceeded ? "AI_SEARCH_TIMEOUT" : "AI_SEARCH_FAILED");
+        if (!summarize || !env.DEEPSEEK_API_KEY) throw retrievalProblem;
+      }
+    }
+    let modelInvoked = false;
+    let usage = NO_TOKEN_USAGE;
+    const runModel = async (instructions: string, planning = false) => {
+      let reserved: boolean;
+      try {
+        // Leave the last available generation slot for the visitor-facing answer.
+        reserved = await storage(() => reserveGeneration(env.DB, generationLimit - Number(planning), budgetNow));
+      } catch (error) {
+        console.error(JSON.stringify({ event: "generation_budget_error", requestId, errorType: errorType(error) }));
+        throw new UsageProblem("GENERATION_RESERVE_FAILED");
+      }
+      if (!reserved) return null;
+      try {
+        modelInvoked = true;
+        const completion = await deadline.run("model", planning ? 6_000 : 10_000, (signal) =>
+          callModel(parsed.query.text, instructions, env, policy, signal, planning ? 350 : OUTPUT_LIMITS.maxTokens));
+        usage = combineUsage(usage, completion.usage);
+        return completion.text;
+      } finally {
+        try {
+          await storage(() => commitGeneration(env.DB, budgetNow));
+        } catch {
+          throw new UsageProblem("GENERATION_COMMIT_FAILED");
+        }
+      }
+    };
+
+    let sources = cachedAnswer
+      ? cachedAnswer.results.filter((result) => result["@type"] !== "SearchSummary")
+      : originalSources ?? [];
+    let text = cachedAnswer?.text ?? "";
+    let degraded = Boolean(retrievalProblem);
+    const searchAlternatives = async (queries: string[]) => {
+      const searches = await Promise.allSettled(queries.map((query) =>
+        searchContent(query, AI_SEARCH_RETRY_TIMEOUT_MS)));
+      const matches = new Map<unknown, NlWebResult>();
+      const leadUrls = new Set<unknown>();
+      for (const search of searches) {
+        if (search.status === "rejected") {
+          if (search.reason instanceof RequestCancelled) throw search.reason;
+          degraded = true;
+          continue;
+        }
+        const candidates = sourceResults(search.value, policy.siteUrl, retrievalFloor);
+        if (candidates.length) leadUrls.add(candidates[0].url);
+        for (const source of candidates) {
+          const previous = matches.get(source.url);
+          if (!previous || searchScore(source) > searchScore(previous)) matches.set(source.url, source);
+        }
+      }
+      if (!matches.size) return false;
+      const leadSources = [...leadUrls].flatMap((url) => {
+        const source = matches.get(url);
+        return source ? [source] : [];
+      });
+      const otherMatches = [...matches.values()].filter((source) => !leadUrls.has(source.url))
+        .sort((a, b) => searchScore(b) - searchScore(a));
+      const retrySources = [...leadSources, ...otherMatches];
+      sources = [...retrySources.slice(0, 5), ...sources.filter((source) => !matches.has(source.url)), ...retrySources.slice(5)].slice(0, 8);
+      return true;
+    };
+    try {
+      if (!cachedAnswer && summarize) {
+        let catalog: Evidence[] = [];
+        if (env.DEEPSEEK_API_KEY) {
           try {
-            generated = await deadline.run("model", 10_000, (signal) =>
-              generateSummary(parsed, sources, env, policy, signal));
-          } finally {
-            try {
-              await storage(() => commitGeneration(env.DB, budgetNow));
-            } catch {
-              throw new UsageProblem("GENERATION_COMMIT_FAILED");
-            }
+            catalog = await deadline.run("ai_search", 3_000, (signal) => loadSiteCatalog(policy, signal));
+          } catch (error) {
+            if (error instanceof RequestCancelled) throw error;
+            console.warn(JSON.stringify({ event: "public_catalog_failed", requestId, errorType: errorType(error) }));
           }
         }
-      } else {
-        generated = modes.includes("summarize")
-          ? await deadline.run("model", 10_000, (signal) =>
-            generateSummary(parsed, sources, env, policy, signal))
-          : { text: "", usage: { promptTokens: null, completionTokens: null, totalTokens: null } };
+        if (sources.length > 0 || env.DEEPSEEK_API_KEY) {
+          if (retrievalProblem && catalog.length === 0) throw retrievalProblem;
+          let plannedQueries: string[] = [];
+          if (env.DEEPSEEK_API_KEY && generationLimit > 1 && deadline.remainingMs() > 16_000) {
+            try {
+              const queryPlan = await runModel(askQueryInstructions(catalog, sources), true);
+              if (queryPlan) {
+                plannedQueries = readAskQueries(queryPlan, firstSearch);
+                if (plannedQueries.length) await searchAlternatives(plannedQueries);
+              }
+            } catch (error) {
+              if (error instanceof RequestCancelled || error instanceof UsageProblem) throw error;
+              degraded = true;
+              console.warn(JSON.stringify({ event: "ask_query_plan_failed", requestId, errorType: errorType(error) }));
+            }
+          }
+          const respond = async (maySearch: boolean, unresolved: readonly AnswerPart[] = []) => {
+            const evidence = answerEvidence(sources, catalog);
+            const completion = await runModel(answerInstructions(policy, evidence, maySearch,
+              unresolved.map(({ id, need }) => ({ id, need }))));
+            return completion === null ? null : parseAnswerPlan(completion, firstSearch, evidence, language);
+          };
+          let plan = await respond(true);
+          if (plan) {
+            const unresolved = plan.parts.filter(({ action, queries }) => action === "search" || queries?.length);
+            const queries = [...new Set([
+              ...unresolved.flatMap(({ queries }) => queries?.slice(0, 1) ?? []),
+              ...unresolved.flatMap(({ queries }) => queries?.slice(1) ?? []),
+            ])].filter((query) => !plannedQueries.includes(query)).slice(0, 4);
+            const repair = unresolved.some(({ queries }) => queries?.length === 0);
+            if (queries.length || repair) {
+              if (await searchAlternatives(queries) || repair) {
+                try {
+                  const retry = await respond(false, unresolved);
+                  if (retry) plan = mergeRetriedParts(plan, retry);
+                  else degraded = true;
+                } catch (error) {
+                  if (error instanceof RequestCancelled || error instanceof UsageProblem) throw error;
+                  degraded = true;
+                  console.warn(JSON.stringify({ event: "ask_partial_retry_failed", requestId, errorType: errorType(error) }));
+                }
+              }
+            }
+            const reply = renderAnswerPlan(plan, language);
+            sources = reply.sources;
+            text = reply.text;
+          } else {
+            degraded = true;
+            text = generationBudgetFallback(policy.language, sources);
+          }
+        }
+        if (!text) text = selectNoReferenceAnswer(Math.random, policy.language, policy.siteUrl);
       }
     } catch (error) {
-      if (error instanceof UsageProblem) throw error;
+      if (error instanceof UsageProblem || error instanceof UpstreamProblem) throw error;
       if (error instanceof DeadlineExceeded) throw new UpstreamProblem("MODEL_TIMEOUT");
       if (error instanceof RequestCancelled) throw error;
       throw new UpstreamProblem("MODEL_FAILED");
     }
-    const rawResults = cachedAnswer?.results ?? (generated.text
-      ? [{ "@type": "SearchSummary", text: generated.text } satisfies NlWebResult, ...sources]
+    const rawResults = cachedAnswer?.results ?? (text
+      ? [{ "@type": "SearchSummary", text } satisfies NlWebResult, ...sources]
       : sources);
     const redactedRequest = requestRedaction;
     const redactedResults = redactValue(rawResults);
@@ -643,7 +762,7 @@ export async function executeAskAction(
     } catch {
       throw new OutputProblem();
     }
-    const safeAnswer = redactValue(generated.text).value;
+    const safeAnswer = redactValue(text).value;
 
     const answerId = cachedAnswer?.answerId ?? requestId;
     const event: DurableAskEvent = {
@@ -666,10 +785,8 @@ export async function executeAskAction(
         createdAt,
         text: safeAnswer,
         results,
-        model: modes.includes("summarize") && sources.length > 0 && !generationDegraded
-          ? env.DEEPSEEK_MODEL
-          : "none",
-        usage: generated.usage,
+        model: modelInvoked ? env.DEEPSEEK_MODEL : "none",
+        usage,
         redactionCategories: redactedResults.categories,
       },
     };
@@ -699,18 +816,18 @@ export async function executeAskAction(
 
     const cacheCategories = [...new Set([...redactedRequest.categories, ...redactedResults.categories])];
     if (cacheAllowed && cacheCategories.length === 0 && exactCache && runtime.waitUntil) {
-      if (retrievalMiss) {
-        runtime.waitUntil(writeExactCache(exactCache, retrievalKey, { sources }, cacheTtl.retrieval).then((ok) => {
+      if (retrievalMiss && originalSources !== null) {
+        runtime.waitUntil(writeExactCache(exactCache, retrievalKey, { sources: originalSources }, cacheTtl.retrieval).then((ok) => {
           if (!ok) console.warn(JSON.stringify({ event: "cache_error", requestId, cacheType: "retrieval", operation: "write" }));
         }));
       }
-      if (!cachedAnswer && !generationDegraded && modes.includes("summarize") && sources.length > 0) {
+      if (!cachedAnswer && !degraded && summarize && sources.length > 0) {
         const value: CachedAnswer = {
           answerId,
           text: safeAnswer,
           results,
           model: env.DEEPSEEK_MODEL,
-          usage: generated.usage,
+          usage,
           redactionCategories: redactedResults.categories,
         };
         runtime.waitUntil(writeExactCache(exactCache, answerKey, value, cacheTtl.answer).then((ok) => {
@@ -719,13 +836,17 @@ export async function executeAskAction(
       }
     }
 
+    // Rescued sets carry scores below the configured floor: low confidence, but still grounded.
+    const lowConfidence = sources.length > 0 && sources.every((source) => searchScore(source) < groundingFloor);
+    const grounding = sources.some((source) => !source.grounding) ? "catalog" : lowConfidence ? "low" : "strict";
     console.log(JSON.stringify({
-      event: "public_ask_ok",
+      event: sources.length === 0 ? "public_ask_no_grounding" : "public_ask_ok",
       requestId,
       actorId: durableActorId,
       keyId: durableKeyId,
       accessClass,
       resultCount: results.length,
+      grounding: sources.length === 0 ? "none" : grounding,
       redactionCategories: [...new Set([...redactedRequest.categories, ...redactedResults.categories])].sort(),
     }));
     return { ok: true, results, answerId, text: safeAnswer, streaming: parsed.prefer?.streaming };

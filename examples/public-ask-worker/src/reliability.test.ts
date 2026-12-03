@@ -64,7 +64,7 @@ test("legal summarize requests return an NLWeb protocol answer", async (t) => {
     externalCalls += 1;
     return externalCalls === 1
       ? Response.json({ success: true, hostname: "refined-x.com", action: "public-ask" })
-      : Response.json({ choices: [{ message: { content: "summarized answer" } }] });
+      : Response.json({ choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: "summarized answer" }) } }] });
   });
   const response = await handleAsk(new Request("https://ask.refined-x.com/ask", {
     method: "POST",
@@ -89,7 +89,7 @@ test("legal summarize requests return an NLWeb protocol answer", async (t) => {
   assert.equal(body._meta.response_type, "answer");
   assert.equal(body._meta.version, "0.55");
   assert.ok(body.results.some((item) =>
-    item["@type"] === "SearchSummary" && item.text === "summarized answer"));
+    item["@type"] === "SearchSummary" && item.text?.startsWith("summarized answer")));
 });
 
 test("streaming ask emits start result complete events from the public endpoint", async () => {

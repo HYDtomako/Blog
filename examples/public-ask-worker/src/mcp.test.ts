@@ -234,7 +234,7 @@ test("MCP POST /mcp tools/call executes summarize with a trusted API key", async
   const events: Array<{ interaction: { accessClass: string; actorId: string | null; keyId: string | null } }> = [];
   t.mock.method(globalThis, "fetch", async () => {
     externalCalls += 1;
-    return Response.json({ choices: [{ message: { content: "machine answer" } }] });
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: "machine answer" }) } }] });
   });
   const env = acceptedEnv({
     KEY_RATE_LIMITER: { async limit() { return { success: true }; } },

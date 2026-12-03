@@ -8,7 +8,7 @@ function characters(value: unknown, limit: number) {
   return [...(typeof value === "string" ? value : "")].slice(0, limit).join("");
 }
 
-export function buildBoundedModelContext(sources: NlWebResult[]) {
+export function boundedModelSources(sources: NlWebResult[]) {
   const compact = sources.slice(0, 8).map((source, index) => ({
     index: index + 1,
     title: characters(source.name, 200),
@@ -24,5 +24,9 @@ export function buildBoundedModelContext(sources: NlWebResult[]) {
     target.text = codepoints.slice(0, Math.floor(codepoints.length * 0.75)).join("");
     serialized = JSON.stringify(compact);
   }
-  return serialized;
+  return compact;
+}
+
+export function buildBoundedModelContext(sources: NlWebResult[]) {
+  return JSON.stringify(boundedModelSources(sources));
 }
