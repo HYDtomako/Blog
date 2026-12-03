@@ -77,6 +77,12 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
           inputId="ask-page-input"
           placeholder={copy.ask.pagePlaceholder}
         />
+        {liveAsk && !localPreview && (
+          <div id="ask-followup-mode" hidden>
+            <p id="ask-followup-hint" role="status">{UI.askRuntime.followUpHint}</p>
+            <button type="button" id="ask-fresh-question" class="chip">{UI.askRuntime.freshQuestion}</button>
+          </div>
+        )}
       </div>
     </section>
 
@@ -120,6 +126,9 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
         <div id="ask-agent-answer" aria-hidden="true"></div>
         <div id="ask-agent-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
         <button type="button" id="ask-retry" class="chip" hidden>{UI.askSearch.retry}</button>
+        {liveAsk && !localPreview && (
+          <button type="button" id="ask-followup" class="chip" hidden>{UI.askRuntime.followUp}</button>
+        )}
         {liveAsk && (
           <div id="ask-live-fallback" hidden>
             <button type="button" id="ask-live-fallback-button" class="chip">
@@ -146,6 +155,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 
   <script>
 	import { askPublicAgent, createLiveAskFallback, isLocalAskPreview, PublicAskError } from '../../scripts/ask-agent';
+	import { composeAskFollowup, rememberAskTurn, type AskTurn } from '../../scripts/ask-followup';
 	import { createAskPendingController } from '../../scripts/ask-pending';
 	import { createAskSearch } from '../../scripts/ask-search';
 	import type { AnswerResult } from '../../scripts/ask-search';
@@ -213,6 +223,9 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 	const turnstileLoading = document.getElementById('ask-turnstile-loading');
 	const agentStatus = document.getElementById('ask-agent-status');
 	const retryButton = document.getElementById('ask-retry');
+	const followupButton = document.getElementById('ask-followup');
+	const followupMode = document.getElementById('ask-followup-mode');
+	const freshQuestionButton = document.getElementById('ask-fresh-question');
 	const answerSource = document.getElementById('ask-answer-source');
 	const answerFootPrimary = document.getElementById('ask-answer-foot-primary');
 	const answerFootSecondary = document.getElementById('ask-answer-foot-secondary');
@@ -222,7 +235,9 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 	const turnstileContainer = document.getElementById('ask-turnstile');
 	let turnstileChallenge: ReturnType<typeof createTurnstileChallenge> | null = null;
 	let activeRequest: AbortController | null = null;
-	let retryQuery: string | undefined;
+	let retryQuery: { question: string; context?: AskTurn } | undefined;
+	let lastLiveTurn: AskTurn | undefined;
+	let followupContext: AskTurn | undefined;
 	let answerRun = 0;
 	const typewriter = agentAnswer instanceof HTMLElement
 		? createTypewriter(agentAnswer, agentLive instanceof HTMLElement ? agentLive : undefined)
@@ -267,6 +282,13 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 			if (query) publicUrl.searchParams.set('q', query);
 			onlineLink.href = publicUrl.href;
 		}
+	};
+
+	const setFollowupContext = (context?: AskTurn) => {
+		followupContext = context;
+		if (followupMode) followupMode.hidden = !context;
+		if (context) input?.setAttribute('aria-describedby', 'ask-followup-hint');
+		else input?.removeAttribute('aria-describedby');
 	};
 
 	const setActiveChip = (query: string) => {
@@ -383,6 +405,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 		if (turnstileContainer instanceof HTMLElement) turnstileContainer.hidden = true;
 		retryQuery = undefined;
 		if (retryButton) retryButton.hidden = true;
+		if (followupButton) followupButton.hidden = true;
 		setAnswerMode('curated');
 		agentPanel.hidden = false;
 		panel?.classList.add('hide-curated-answers');
@@ -397,7 +420,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 		liveFallback?.show(answer.q);
 	};
 
-	const runAgent = async (query: string) => {
+	const runAgent = async (query: string, context?: AskTurn) => {
 		if (!liveAskConfigured || !(agentPanel instanceof HTMLElement) || !(agentAnswer instanceof HTMLElement) || !typewriter) return;
 		activeRequest?.abort();
 		const controller = new AbortController();
@@ -405,6 +428,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 		const run = ++answerRun;
 		retryQuery = undefined;
 		if (retryButton) retryButton.hidden = true;
+		if (followupButton) followupButton.hidden = true;
 		setAnswerMode('live');
 		liveFallback?.hide();
 		agentPanel.hidden = false;
@@ -457,7 +481,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 				if (agentStatus) agentStatus.textContent = rt.findingContent;
 				return token;
 			};
-				await askPublicAgent(query, {
+				await askPublicAgent(context ? composeAskFollowup(query, context) : query, {
 					endpoint,
 					signal: controller.signal,
 					language: siteLocale,
@@ -484,6 +508,11 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 			if (!answer) typewriter.append(emptyAnswer);
 			typewriter.flush();
 			renderAnswerLinks(answer || emptyAnswer);
+			if (answer.trim()) {
+				lastLiveTurn = rememberAskTurn(query, answer);
+				if (context) setFollowupContext(lastLiveTurn);
+				if (followupButton) followupButton.hidden = false;
+			}
 			if (agentStatus) agentStatus.textContent = rt.answerDone;
 		} catch (error) {
 			if (run !== answerRun) return;
@@ -497,7 +526,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 				await typewriter.show(errorMessage(error));
 				if (run === answerRun) {
 					if (agentStatus) agentStatus.textContent = rt.temporarilyUnavailable;
-					retryQuery = query;
+					retryQuery = { question: query, context };
 					if (retryButton) retryButton.hidden = false;
 				}
 			}
@@ -512,7 +541,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 	};
 
 	retryButton?.addEventListener('click', () => {
-		if (retryQuery) void runAgent(retryQuery);
+		if (retryQuery) void runAgent(retryQuery.question, retryQuery.context);
 	});
 
 	if (input instanceof HTMLTextAreaElement && results instanceof HTMLElement) {
@@ -530,7 +559,7 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 
 		const renderCuratedFor = async (query: string) => {
 			await search.loadSearchData();
-			if (input.value.trim() !== query) return false;
+			if (input.value.trim() !== query || followupContext) return false;
 			const answer = search.getExactAnswer(query);
 			if (!answer) return false;
 			await showCuratedAnswer(answer);
@@ -540,8 +569,12 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 		/** Entry points share one path: curated answer when one matches, live agent otherwise. */
 		const runCuratedOrAgent = async (query: string) => {
 			query = query.trim();
+			if (followupContext) {
+				void runAgent(query, followupContext);
+				return;
+			}
 			if (await renderCuratedFor(query)) return;
-			if (input.value.trim() === query) void runAgent(query);
+			if (input.value.trim() === query && !followupContext) void runAgent(query);
 		};
 
 		const params = new URLSearchParams(window.location.search);
@@ -557,6 +590,46 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 		else void search.loadSearchData();
 		requestAnimationFrame(() => input.focus({ preventScroll: true }));
 
+		const hideAnswer = () => {
+			if (!(agentPanel instanceof HTMLElement) || agentPanel.hidden) return;
+			answerRun += 1;
+			agentPanel.hidden = true;
+			liveFallback?.hide();
+			retryQuery = undefined;
+			if (retryButton) retryButton.hidden = true;
+			if (followupButton) followupButton.hidden = true;
+			pending?.hide();
+			typewriter?.reset();
+			setGenerating(false);
+			setTurnstileLoading(false);
+			if (turnstileContainer instanceof HTMLElement) turnstileContainer.hidden = true;
+			panel?.classList.remove('hide-curated-answers');
+			activeRequest?.abort();
+			activeRequest = null;
+		};
+
+		const clearDraft = () => {
+			search.setQuery('');
+			setActiveChip('');
+			resizeInput();
+			syncQueryToUrl('');
+			input.focus();
+		};
+
+		followupButton?.addEventListener('click', () => {
+			if (!lastLiveTurn) return;
+			setFollowupContext(lastLiveTurn);
+			followupButton.hidden = true;
+			clearDraft();
+		});
+
+		freshQuestionButton?.addEventListener('click', () => {
+			setFollowupContext();
+			lastLiveTurn = undefined;
+			hideAnswer();
+			clearDraft();
+		});
+
 		input.addEventListener('input', () => {
 			resizeInput();
 			const query = input.value.trim();
@@ -564,25 +637,8 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 				(chip) => chip.dataset.query === query,
 			);
 			if (!matchesChip) setActiveChip('');
-			syncQueryToUrl(query);
-			
-			if (agentPanel instanceof HTMLElement && !agentPanel.hidden) {
-				answerRun += 1;
-				agentPanel.hidden = true;
-				liveFallback?.hide();
-				retryQuery = undefined;
-				if (retryButton) retryButton.hidden = true;
-				pending?.hide();
-				typewriter?.reset();
-				setGenerating(false);
-				setTurnstileLoading(false);
-				if (turnstileContainer instanceof HTMLElement) turnstileContainer.hidden = true;
-				panel?.classList.remove('hide-curated-answers');
-				if (activeRequest) {
-					activeRequest.abort();
-					activeRequest = null;
-				}
-			}
+			syncQueryToUrl(followupContext ? '' : query);
+			if (!followupContext || activeRequest || retryQuery) hideAnswer();
 		});
 		input.addEventListener('keydown', (event) => {
 			if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
@@ -599,14 +655,16 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 			const query = input.value.trim();
 			if (!query) return;
 			search.renderResults(query);
-			setActiveChip(query);
-			syncQueryToUrl(query);
+			setActiveChip(followupContext ? '' : query);
+			syncQueryToUrl(followupContext ? '' : query);
 			await runCuratedOrAgent(query);
 		});
 
 		document.querySelectorAll<HTMLElement>('[data-ask-chip]').forEach((chip) => {
 			chip.setAttribute('aria-pressed', 'false');
 			chip.addEventListener('click', () => {
+				setFollowupContext();
+				lastLiveTurn = undefined;
 				const query = chip.dataset.query ?? '';
 				setActiveChip(query);
 				search.setQuery(query);
@@ -622,10 +680,26 @@ const askSearchLabelsJson = JSON.stringify(UI.askSearch);
 </StarlightPage>
 
 <style>
-	#ask-retry[hidden] {
+	#ask-retry[hidden],
+	#ask-followup[hidden],
+	#ask-followup-mode[hidden] {
 		display: none;
 	}
-	#ask-retry {
+	#ask-retry,
+	#ask-followup {
 		margin-top: .85rem;
+	}
+	#ask-followup-mode {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: .7rem;
+		margin-top: 1rem;
+		font-size: .875rem;
+		color: var(--muted);
+	}
+	#ask-followup-hint {
+		margin: 0;
 	}
 </style>

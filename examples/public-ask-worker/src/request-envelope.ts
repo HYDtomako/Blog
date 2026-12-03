@@ -16,15 +16,15 @@ export class JsonBodyProblem extends Error {
 }
 
 /**
- * Stream-read a request body up to maxBytes. Cancels the reader as soon as the
+ * Stream-read a body up to maxBytes. Cancels the reader as soon as the
  * limit is exceeded so oversized payloads are not fully buffered.
  */
 export async function readBoundedBodyBytes(
-  request: Request,
+  message: Pick<Request, "body">,
   maxBytes = MAX_REQUEST_BYTES,
 ): Promise<Uint8Array> {
-  if (!request.body) throw new JsonBodyProblem("missing_body");
-  const reader = request.body.getReader();
+  if (!message.body) throw new JsonBodyProblem("missing_body");
+  const reader = message.body.getReader();
   const chunks: Uint8Array[] = [];
   let bytes = 0;
   try {

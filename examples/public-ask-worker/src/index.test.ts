@@ -231,7 +231,7 @@ test("legal summarize requests return an NLWeb protocol answer", async (t) => {
     externalCalls += 1;
     return externalCalls === 1
       ? Response.json({ success: true, hostname: "refined-x.com", action: "public-ask" })
-      : Response.json({ choices: [{ message: { content: "summarized answer" } }] });
+      : Response.json({ choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: "summarized answer" }) } }] });
   });
   const env = acceptedEnv({
     PUBLIC_CONTENT: {
@@ -267,7 +267,7 @@ test("legal summarize requests return an NLWeb protocol answer", async (t) => {
   assert.equal(response.status, 200);
   assert.equal(body._meta.response_type, "answer");
   assert.equal(body._meta.version, "0.55");
-  assert.ok(body.results.some((item) => item["@type"] === "SearchSummary" && item.text === "summarized answer"));
+  assert.ok(body.results.some((item) => item["@type"] === "SearchSummary" && item.text?.startsWith("summarized answer")));
 });
 
 test("HTTP Ask without prefer.mode defaults to list, summarize and requires Turnstile", async (t) => {
@@ -276,7 +276,7 @@ test("HTTP Ask without prefer.mode defaults to list, summarize and requires Turn
     externalCalls += 1;
     return externalCalls === 1
       ? Response.json({ success: true, hostname: "refined-x.com", action: "public-ask" })
-      : Response.json({ choices: [{ message: { content: "default-mode summary" } }] });
+      : Response.json({ choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: "default-mode summary" }) } }] });
   });
   const env = acceptedEnv({
     PUBLIC_CONTENT: {
@@ -314,7 +314,7 @@ test("HTTP Ask without prefer.mode defaults to list, summarize and requires Turn
   };
   assert.equal(response.status, 200);
   assert.equal(body._meta.response_type, "answer");
-  assert.ok(body.results.some((item) => item["@type"] === "SearchSummary" && item.text === "default-mode summary"));
+  assert.ok(body.results.some((item) => item["@type"] === "SearchSummary" && item.text?.startsWith("default-mode summary")));
   assert.ok(externalCalls >= 2, "Turnstile + model calls prove summarize ran under HTTP default modes");
 });
 
@@ -621,7 +621,7 @@ test("non-persistent model requests suppress AI Gateway payload logging", async 
       return Response.json({ success: true, hostname: "refined-x.com", action: "public-ask" });
     }
     modelHeaders = new Headers(init?.headers);
-    return Response.json({ choices: [{ message: { content: "answer" } }] });
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: "answer" }) } }] });
   });
   const env = acceptedEnv({
     PERSIST_INTERACTIONS: "false",
@@ -678,7 +678,7 @@ test("trusted machine generation uses Key identity, rate limit, and daily quota 
   const events: Array<{ interaction: { accessClass: string; actorId: string | null; keyId: string | null } }> = [];
   t.mock.method(globalThis, "fetch", async () => {
     externalCalls += 1;
-    return Response.json({ choices: [{ message: { content: "machine answer" } }] });
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: "machine answer" }) } }] });
   });
   const env = acceptedEnv({
     KEY_RATE_LIMITER: { async limit({ key }: { key: string }) { keyRate = key; return { success: true }; } },
@@ -982,7 +982,7 @@ test("commits generation usage after the model is sent and preserves actual toke
       return Response.json({ success: true, hostname: "refined-x.com", action: "public-ask" });
     }
     return Response.json({
-      choices: [{ message: { content: "回答" } }],
+      choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: "回答" }) } }],
       usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
     });
   });
@@ -1090,7 +1090,7 @@ test("lets the model see raw input but redacts response and durable records", as
       return Response.json({ success: true, hostname: "refined-x.com", action: "public-ask" });
     }
     modelRequestBody = String(init?.body);
-    return Response.json({ choices: [{ message: { content: `${question}\n${privateKey}` } }] });
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: `${question}\n${privateKey}` }) } }] });
   });
   const env = acceptedEnv({
     PUBLIC_CONTENT: {
@@ -1131,7 +1131,7 @@ test("lets the model see raw input but redacts response and durable records", as
   assert.equal(response.status, 200);
   assert.match(modelRequestBody, /hunter2/);
   assert.match(modelRequestBody, /abcdefghijklmnop/);
-  assert.equal((JSON.parse(modelRequestBody) as { max_tokens: number }).max_tokens, 1200);
+  assert.equal((JSON.parse(modelRequestBody) as { max_tokens: number }).max_tokens, 1600);
   for (const persisted of [responseText, durableText]) {
     assert.doesNotMatch(persisted, /hunter2|abcdefghijklmnop|secret-material|abcdefghijklmnopqrstuvwxyz123456/);
     assert.match(persisted, /REDACTED/);
@@ -1283,7 +1283,7 @@ test("shares generated answers until the public persona version changes", async 
     fetchCalls += 1;
     return fetchCalls === 1
       ? Response.json({ success: true, hostname: "refined-x.com", action: "public-ask" })
-      : Response.json({ choices: [{ message: { content: "shared answer" } }] });
+      : Response.json({ choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: "shared answer" }) } }] });
   });
   const cache = cacheRuntime(new MemoryExactCache());
   const env = acceptedEnv({
@@ -1363,7 +1363,7 @@ test("does not write cache entries when generated output matches credential reda
     fetchCalls += 1;
     return fetchCalls === 1
       ? Response.json({ success: true, hostname: "refined-x.com", action: "public-ask" })
-      : Response.json({ choices: [{ message: { content: "password=generated-secret" } }] });
+      : Response.json({ choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: "password=generated-secret" }) } }] });
   });
   const cache = cacheRuntime({ async match() { return undefined; }, async put() { cacheWrites += 1; } });
   const env = acceptedEnv({
@@ -1698,7 +1698,7 @@ test("rescues a zero-source retrieval at the lower fallback floor", async (t) =>
     upstreamCalls += 1;
     return upstreamCalls === 1
       ? Response.json({ success: true, hostname: "refined-x.com", action: "public-ask" })
-      : Response.json({ choices: [{ message: { content: "低置信度回答" } }] });
+      : Response.json({ choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: "低置信度回答" }) } }] });
   });
   const env = acceptedEnv({
     PUBLIC_CONTENT: {
@@ -1741,11 +1741,151 @@ test("rescues a zero-source retrieval at the lower fallback floor", async (t) =>
   assert.equal(upstreamCalls, 2);
   assert.ok(body.results.some((result) => result["@type"] === "Article" && result.url === "https://refined-x.com/weak"));
   assert.ok(!body.results.some((result) => result.url === "https://refined-x.com/noise"));
-  assert.ok(body.results.some((result) => result["@type"] === "SearchSummary" && result.text === "低置信度回答"));
+  assert.ok(body.results.some((result) => result["@type"] === "SearchSummary" && typeof result.text === "string" && result.text.startsWith("低置信度回答")));
   assert.match(logs[0], /"event":"public_ask_ok"/);
   assert.match(logs[0], /"grounding":"low"/);
 });
 
+test("answers the requested content types and reviews relevance even for strong initial search scores", async (t) => {
+  const projectQuestion = "有什么项目推荐看吗";
+  const readingQuestion = "刚来到这个博客，有什么长文章适合先读？";
+  const mixedQuestion = "给我一个开源项目，再推荐一篇技术文章";
+  const factualQuestion = "How does a model weigh clues from other words to interpret one word?";
+  const unsupported = "这里有哪些数据库内核项目可以看？";
+  const unclear = "哪个合适？";
+  const partialQuestion = "推荐一个站内项目，再给作者没公开的实验数据。";
+  const catalogOnlyQuestion = "从公开目录推荐一个站内项目";
+  const queries: string[] = [];
+  const modelQuestions: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: URL | string, init?: RequestInit) => {
+    const url = new URL(input);
+    if (url.pathname.startsWith("/en/")) return new Response(null, { status: 404 });
+    if (url.pathname.endsWith("/siteverify")) {
+      return Response.json({ success: true, hostname: "refined-x.com", action: "public-ask" });
+    }
+    if (url.pathname === "/api/search-index.json") {
+      assert.equal(init?.redirect, "manual");
+      return Response.json({ items: [
+        { type: "article", title: "注意力学习笔记", url: "/transformer", excerpt: "自注意力从上下文计算权重。" },
+        { type: "note", title: "简短开发笔记", url: "/notes/short", excerpt: "一次开发记录。" },
+        { type: "answer", title: "怎样联系作者？", url: "/answers/contact", excerpt: "联系页面有公开邮箱。" },
+      ] });
+    }
+    if (url.pathname === "/projects/") {
+      assert.equal(init?.redirect, "manual");
+      const page = {
+        "@type": "CollectionPage",
+        mainEntity: { itemListElement: [{ name: "QQbot", url: "https://github.com/example/qqbot" }] },
+      };
+      return new Response('<script type="application/ld+json">' + JSON.stringify(page) + '</script>');
+    }
+    assert.equal(url.hostname, "api.deepseek.com");
+    const request = JSON.parse(String(init?.body));
+    assert.equal(request.response_format?.type, "json_object");
+    const question = request.messages[1].content;
+    if (request.messages[0].content.startsWith("Plan retrieval queries for the site's public content.")) {
+      const queries = question === factualQuestion
+        ? ["自注意力 Transformer 上下文", "self-attention contextual token weights", question] : [];
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ queries }) } }] });
+    }
+    modelQuestions.push(question);
+    const context = JSON.parse(request.messages[0].content.match(/公开资料：\n([^\n]+)/)?.[1]);
+    const articleId = context.find((entry: { kind: string }) => entry.kind === "article").id;
+    const projectId = context.find((entry: { kind: string }) => entry.kind === "project").id;
+    let decision;
+    if (question === projectQuestion || question === catalogOnlyQuestion) {
+      decision = { action: "recommend", kinds: ["project"], source_ids: [articleId, projectId, 999] };
+    } else if (question === partialQuestion) {
+      if (request.messages[0].content.includes("No further searches are available")) {
+        return new Response(null, { status: 502 });
+      }
+      decision = { parts: [
+        { id: 1, need: "推荐项目", action: "recommend", kinds: ["project"], limit: 1, items: [{ id: projectId }] },
+        { id: 2, need: "实验数据", action: "search", queries: ["实验数据 发布结果"] },
+      ] };
+    } else if (question === mixedQuestion) {
+      decision = { action: "recommend", kinds: ["project", "article"], source_ids: [projectId, articleId] };
+    } else if (question === readingQuestion) {
+      decision = { action: "recommend", kinds: ["article"], source_ids: [articleId] };
+    } else if (question === unsupported) {
+      decision = { action: "recommend", kinds: ["project"], source_ids: [articleId] };
+    } else if (question === unclear) {
+      decision = { action: "clarify", text: "你想挑一个项目，还是先找一篇文章？" };
+    } else if (context.some((entry: { url: string; catalog: boolean }) =>
+      !entry.catalog && entry.url.endsWith("/transformer"))) {
+      const unrelatedId = context.find((entry: { url: string }) => entry.url.endsWith("/unrelated")).id;
+      decision = {
+        action: "answer", source_ids: [articleId, unrelatedId],
+        text: "靠注意力机制给上下文分配权重。[继续读](https://refined-x.com/transformer) [source:999] https://invalid.test/path",
+      };
+    } else {
+      decision = { action: "search", queries: ["自注意力 Transformer 上下文", "self-attention contextual token weights", question] };
+    }
+    return Response.json({ choices: [{ message: { content: JSON.stringify(decision) } }] });
+  });
+
+  const env = acceptedEnv({
+    DEEPSEEK_API_KEY: "test-model-key",
+    PUBLIC_CONTENT: {
+      async search({ query }: { query: string }) {
+        queries.push(query);
+        if (query === catalogOnlyQuestion) throw new Error("initial index unavailable");
+        if (query === "自注意力 Transformer 上下文" || query === "self-attention contextual token weights" || query === "实验数据 发布结果") {
+          return { chunks: [{ id: "recovered", score: 0.9, text: "self-attention", item: { key: "/transformer" } }] };
+        }
+        return { chunks: [{ id: "unhelpful", score: 0.95, text: "site navigation", item: { key: "/unrelated" } }] };
+      },
+    },
+    DB: {
+      prepare() {
+        return { bind() { return {
+          async first() { return { accepted_requests: 1, generation_reserved: 1 }; },
+          async run() {},
+        }; } };
+      },
+    },
+  });
+  const cache = cacheRuntime(new MemoryExactCache());
+  const ask = async (question: string) => {
+    const response = await handleAsk(new Request("https://ask.refined-x.com/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.7", "cf-turnstile-response": "valid" },
+      body: JSON.stringify({ query: { text: question }, prefer: { mode: "summarize" } }),
+    }), env, cache.runtime);
+    assert.equal(response.status, 200);
+    await cache.flush();
+    return (await response.json() as { results: Array<{ "@type": string; url?: string; text?: string }> }).results;
+  };
+
+  const projects = await ask(projectQuestion);
+  assert.match(projects[0].text ?? "", /项目.*QQbot/s);
+  assert.deepEqual(projects.slice(1).map(({ url }) => url), ["https://refined-x.com/projects/"]);
+  assert.deepEqual(await ask(projectQuestion), projects);
+  assert.equal(modelQuestions.filter((question) => question === projectQuestion).length, 1);
+
+  const reading = await ask(readingQuestion);
+  assert.deepEqual(reading.slice(1).map(({ url }) => url), ["https://refined-x.com/transformer"]);
+  const mixed = await ask(mixedQuestion);
+  assert.deepEqual(mixed.slice(1).map((entry) => entry["@type"]), ["SoftwareSourceCode", "Article"]);
+  const miss = await ask(unsupported);
+  assert.equal(miss.length, 1);
+  assert.ok(isApprovedNoReferenceAnswer(miss[0].text ?? ""));
+  const talk = await ask(unclear);
+  assert.equal(talk.length, 1);
+  assert.match(talk[0].text ?? "", /想挑一个项目/);
+  const partial = await ask(partialQuestion);
+  assert.match(partial[0].text ?? "", /QQbot.*实验数据.*资料/s);
+  assert.deepEqual(partial.slice(1).map(({ url }) => url), ["https://refined-x.com/projects/"]);
+  const catalogOnly = await ask(catalogOnlyQuestion);
+  assert.deepEqual(catalogOnly.slice(1).map(({ url }) => url), ["https://refined-x.com/projects/"]);
+
+  const before = queries.length;
+  const answer = await ask(factualQuestion);
+  assert.deepEqual(queries.slice(before), [factualQuestion, "自注意力 Transformer 上下文", "self-attention contextual token weights"]);
+  assert.deepEqual(answer.slice(1).map(({ url }) => url), ["https://refined-x.com/transformer"]);
+  assert.match(answer[0].text ?? "", /注意力机制.*https:\/\/refined-x\.com\/transformer/s);
+  assert.doesNotMatch(answer[0].text ?? "", /invalid\.test|source:999/);
+});
 test("prefers sources above the configured floor over rescued ones", async (t) => {
   const logs: string[] = [];
   let upstreamCalls = 0;
@@ -1754,7 +1894,7 @@ test("prefers sources above the configured floor over rescued ones", async (t) =
     upstreamCalls += 1;
     return upstreamCalls === 1
       ? Response.json({ success: true, hostname: "refined-x.com", action: "public-ask" })
-      : Response.json({ choices: [{ message: { content: "正常回答" } }] });
+      : Response.json({ choices: [{ message: { content: JSON.stringify({ action: "answer", source_ids: [1], text: "正常回答" }) } }] });
   });
   const env = acceptedEnv({
     PUBLIC_CONTENT: {

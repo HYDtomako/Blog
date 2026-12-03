@@ -131,7 +131,7 @@ Product-client acceptance (Claude Code modern + Codex CLI legacy on the same syn
 | Browser Ask blocked by CORS | `ALLOWED_ORIGIN` / `SITE_URL` ≠ static site origin | Align scheme + host + port; redeploy Worker |
 | `/health` unhealthy or 5xx | Missing bindings, bad AI Search name, D1 not migrated | Check Wrangler logs; re-apply migrations; confirm instance names |
 | Empty or irrelevant answers | AI Search index empty or out of date | Re-sync / re-index; run `check:search` with an API token |
-| Empty answers for Chinese questions while English works | Grounding miss: no chunk clears the grounding floor (strict `MIN_GROUNDING_SCORE`, then the `0.30` fallback), so `summarize` streams the no-reference text | Not a failure — confirm with `/health?check=search`, then read “Grounding misses vs. real failures” below |
+| Empty answers for Chinese questions while English works | Neither the original question nor its search rewrites found enough relevant material | Confirm the index is healthy with `/health?check=search` and compare equivalent questions against the indexed content |
 | `502` / `MODEL_FAILED` from `/ask` while retrieval works | The AI Gateway rejects the request: with **Authenticated Gateway** on, calls without `cf-aig-authorization` return `Unauthorized` (code 2009) | Turn Authenticated Gateway off for that gateway, or set the optional `CF_AIG_TOKEN` secret; this instance calls `api.deepseek.com` directly instead |
 | Turnstile failures in the UI | Site key ≠ secret, or hostname not allowed on the widget | Recreate/match keys; add your Pages domain to Turnstile hostnames |
 | Static `/ask` never calls the Worker | `ask.askUrl` unset or build used old config | Set `ask.*` and rebuild the site |
@@ -142,7 +142,7 @@ Product-client acceptance (Claude Code modern + Codex CLI legacy on the same syn
 
 ### Grounding misses vs. real failures
 
-An empty Ask answer is usually a **grounding miss**: the query did reach AI Search, but no chunk cleared the grounding floor. Chinese questions hit this far more often than English ones against the same index.
+`summarize` gives DeepSeek the original question, retrieved passages, and the site's bilingual document and project catalogues. A short retrieval plan can add up to three searches focused on the precise concept before the answer is drafted. The answer records deliverables separately, including counts, exclusions, and source-language requirements. The Worker checks recommendation types and source IDs, keeps completed parts during a retry, and explains which parts lack public evidence. A retry can batch up to four rewritten searches. Each model call uses the existing generation budget. List-only requests use the direct AI Search path.
 
 | Signal | Grounding miss | Real failure |
 | ------ | -------------- | ------------ |
@@ -150,14 +150,14 @@ An empty Ask answer is usually a **grounding miss**: the query did reach AI Sear
 | `/ask` response | `200` with the localized no-reference text as the `SearchSummary` | `4xx`/`5xx` with `error.code` (`UPSTREAM_ERROR`, `UPSTREAM_TIMEOUT`, `INTERNAL_ERROR`, …) |
 | Worker log event | `public_ask_no_grounding` with `"grounding":"none"` | `public_ask_failed` with `failureCode`, `stage`, and `reason` |
 
-`public_ask_ok` stays the successful path; its `grounding` field reads `strict` (cleared the floor), `low` (only cleared the fallback floor), or `none` alongside `public_ask_no_grounding`.
+`public_ask_ok` has `grounding` values `strict` for strong matches, `low` for matches at the fallback floor, and `catalog` when the response cites public directory entries. `public_ask_no_grounding` has `grounding` set to `none`.
 
 Thresholds and how to tune them:
 
 - `MIN_GROUNDING_SCORE` — Worker var, defaulting to the `0.48` constant in [`src/retrieval.ts`](../examples/public-ask-worker/src/retrieval.ts). The same value caps the AI Search `match_threshold`, so the index never filters harder than the Worker does. Lower it (for example `0.40`) to admit weaker matches deployment-wide.
-- Fallback floor — retrieval asks the index for everything at or above the lower of the two floors (`0.30`, `FALLBACK_GROUNDING_SCORE`) and keeps only chunks at `MIN_GROUNDING_SCORE` first; when nothing clears it, the Worker keeps the weaker set instead of answering with nothing. Rescued sources are logged as `"grounding":"low"`; frames, ranking, and answer shape are unchanged, and when even the fallback floor finds nothing the no-reference answer is served exactly as before.
+- Fallback floor — retrieval asks for chunks at or above the lower of `0.30` and `MIN_GROUNDING_SCORE`. Rewritten searches merge their results with the first search, with higher-scoring results first. The model reviews the candidate evidence against the original question. If the evidence is insufficient, the response can ask for clarification or point to public site sections.
 
-The durable fix is on the **AI Search index side**, which this repo cannot tune: use a multilingual embedding model (or an instance with Chinese tokenization) and re-index the corpus. Lowering `MIN_GROUNDING_SCORE` or relying on the fallback only buys back part of the coverage an index ranks poorly.
+For persistent gaps across languages, review the AI Search instance's embedding model and re-index with a multilingual model if needed.
 
 Secrets: `ACTOR_HMAC_KEY` must exist (`npx wrangler secret put ACTOR_HMAC_KEY`). The Worker now fails closed without it — `/ask` answers `500 INTERNAL_ERROR` and logs `"event":"actor_key_missing"`, `/mcp` fails in pre-auth with `MissingActorKeyError` — instead of silently hashing every visitor into a single actor id.
 

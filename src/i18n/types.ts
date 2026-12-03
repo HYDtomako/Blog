@@ -317,6 +317,9 @@ export type UiCopy = {
 		curatedFootPrimary: string;
 		liveFootPrimary: string;
 		liveFootPrimaryEphemeral: string;
+		followUp: string;
+		freshQuestion: string;
+		followUpHint: string;
 		curatedFootSecondary: string;
 		liveFootSecondary: string;
 		rateLimited: string;

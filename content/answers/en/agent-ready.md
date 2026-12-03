@@ -13,4 +13,4 @@ shortAnswer: The build generates llms.txt and llms-full.txt indexes, a Markdown 
 
 Articles, notes, and answers each have a Markdown mirror and a JSON endpoint — /api/articles.json, /api/profile.json, /api/search-index.json — with field descriptions in [openapi.json](/openapi.json) and a sitemap at /sitemap-index.xml. The Markdown mirror is the source text that was published, so citations do not drift from the rendered page.
 
-Asking on this site runs in three layers: curated answers, full-text retrieval, and live AI answers (see "How do search and asking work here?"). The live answers come from a same-origin worker that retrieves this site's public content before generating a source-cited, single-turn answer, without long-term memory.
+Asking on this site runs in three layers: curated answers, full-text retrieval, and live AI answers (see "How do search and asking work here?"). The live answers come from a same-origin worker that retrieves this site's public content before generating a source-cited answer. The API handles one request at a time. In the browser, Follow up can include part of the previous exchange with the next question.
