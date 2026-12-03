@@ -14,15 +14,15 @@ type AcceptanceCase = {
   example: Answer;
 };
 
-const site = "https://hydblog.xyz";
+const site = "https://example.com";
 const project = (title: string): Reference => ({ title, url: site + "/projects/", type: "SoftwareSourceCode" });
 const article = (title: string, path: string): Reference => ({ title, url: site + path, type: "Article" });
 const transformer = article("Transformer 学习笔记", "/2026/04/04/transformer-learning-notes/");
-const agentBuild = article("我做 personal agent 和 QQ bot 的过程和感受", "/2026/10/18/long-term-personal-agent/");
-const agentLoop = article("三个 Claude Code 实现：一份 Agent 工程笔记", "/2026/08/23/agent-engineering-from-claude-code/");
-const harnessNote = article("harness 越小越重", "/notes/harness-smaller-heavier/");
-const csdnNote = article("从 CSDN 到自己的站点", "/notes/from-csdn/");
-const collaborate = article("如何与 HYD 合作？", "/answers/collaborate/");
+const agentBuild = article("搭建一个本地助手", "/2026/10/18/building-a-local-assistant/");
+const agentLoop = article("Agent Loop 工程笔记", "/2026/08/23/agent-loop-guide/");
+const harnessNote = article("记录一次 harness 重构", "/notes/harness-refactoring/");
+const migrationNote = article("从技术社区到自己的站点", "/notes/moving-to-an-independent-site/");
+const collaborate = article("如何联系站长？", "/answers/collaborate/");
 const agentReady = article("Agent 或 AI 怎么读取本站内容？", "/answers/agent-ready/");
 
 const wording = (label: string, pattern: RegExp): Criterion => ({ label, check: ({ text }) => pattern.test(text) });
@@ -44,14 +44,14 @@ const evidenceGap = wording("explicit evidence gap", /资料不足|未公开|没
 export const askAcceptanceCases: AcceptanceCase[] = [
   {
     id: "local-agent-and-build",
-    question: "我想看本地跑的助手，不要 QQ 机器人。只选一个项目，说清它能做什么，再给一篇作者写搭建过程的文章。",
+    question: "我想看本地跑的助手，不要 群聊机器人。只选一个项目，说清它能做什么，再给一篇作者写搭建过程的文章。",
     language: "zh-CN",
     criteria: [
-      usesProjects(1, /^personal-agent$/i),
+      usesProjects(1, /^local-assistant$/i),
       wording("describes a useful local-agent capability", /查资料|记事|任务|改文件|跑命令|运行命令/),
-      source("build article", /\/long-term-personal-agent\/$/),
+      source("build article", /\/building-a-local-assistant\/$/),
     ],
-    example: { text: "personal-agent 是个可在本机改文件、跑命令的助手。搭建过程见《我做 personal agent 和 QQ bot 的过程和感受》。", references: [project("personal-agent"), agentBuild] },
+    example: { text: "local-assistant 是个可在本机改文件、跑命令的助手。搭建过程见《搭建一个本地助手》。", references: [project("local-assistant"), agentBuild] },
   },
   {
     id: "article-and-note",
@@ -59,7 +59,7 @@ export const askAcceptanceCases: AcceptanceCase[] = [
     language: "zh-CN",
     criteria: [
       source("Transformer article", /\/transformer-learning-notes\/$/),
-      source("harness note", /\/notes\/(?:harness-smaller-heavier|learn-claude-code-harness)\/$/),
+      source("harness note", /\/notes\/(?:harness-refactoring|agent-harness-design)\/$/),
       wording("explains the article's value", /架构|机制|编码器|注意力/),
       wording("explains the note's value", /harness|宿主/i),
       { label: "one article and one note", check: ({ references }) => new Set(references.map(({ url }) => url)).size === 2 },
@@ -68,15 +68,15 @@ export const askAcceptanceCases: AcceptanceCase[] = [
   },
   {
     id: "project-comparison",
-    question: "EnCoder 和 QQbot 有什么共同点？分别适合什么场景？说清资料没比较的地方。",
+    question: "TaskBoard 和 CommunityBot 有什么共同点？分别适合什么场景？说清资料没比较的地方。",
     language: "zh-CN",
     criteria: [
-      wording("both entities", /(?=.*EnCoder)(?=.*QQbot)/is),
+      wording("both entities", /(?=.*TaskBoard)(?=.*CommunityBot)/is),
       wording("common ground", /共同|都支持|都有|两者都|重合/),
       wording("distinct settings and evidence limit", /(?=.*(?:团队|协作|任务管理|多智能体))(?=.*(?:群|课表))(?=.*(?:没有|未公开|未比较|未见|缺少))/s),
       source("project directory", /\/projects\//),
     ],
-    example: { text: "EnCoder 和 QQbot 都有定时能力。前者更适合处理 Agent 团队和任务，后者适合 QQ 群与课表。公开资料未比较性能。", references: [project("EnCoder"), project("QQbot")] },
+    example: { text: "TaskBoard 和 CommunityBot 都有定时能力。前者更适合处理 Agent 团队和任务，后者适合 社区群与课表。公开资料未比较性能。", references: [project("TaskBoard"), project("CommunityBot")] },
   },
   {
     id: "concise-mechanism",
@@ -99,26 +99,26 @@ export const askAcceptanceCases: AcceptanceCase[] = [
     id: "two-projects-with-exclusions",
     question: "给两个适合看源码的开源 Agent 项目，别推荐本站模板或面试工具。最后附一篇解释 Agent Loop 的长文。",
     language: "zh-CN",
-    criteria: [usesProjects(2, /^(?:EnCoder|personal-agent|QQbot)$/i), source("Agent Loop article", /\/agent-engineering-from-claude-code\/$/)],
-    example: { text: "项目可以看 EnCoder 和 personal-agent。Agent Loop 长文可读《三个 Claude Code 实现》。", references: [project("EnCoder"), project("personal-agent"), agentLoop] },
+    criteria: [usesProjects(2, /^(?:TaskBoard|local-assistant|CommunityBot)$/i), source("Agent Loop article", /\/agent-loop-guide\/$/)],
+    example: { text: "项目可以看 TaskBoard 和 local-assistant。Agent Loop 长文可读《Agent Loop 工程笔记》。", references: [project("TaskBoard"), project("local-assistant"), agentLoop] },
   },
   {
     id: "timeline-and-example",
     question: "旧文章最早发在哪儿？现在为什么换到这个站？举一个新站上确实写过的主题。",
     language: "zh-CN",
     criteria: [
-      wording("previous platform and migration reason", /(?=.*CSDN)(?=.*收拢|.*独立|.*学习记录|.*保留)/is),
+      wording("previous platform and migration reason", /(?=.*技术社区)(?=.*收拢|.*独立|.*学习记录|.*保留)/is),
       wording("specific current topic", /Agent Loop|Harness|Transformer|多头注意力/i),
-      source("migration evidence", /\/(?:notes\/from-csdn|answers\/where-articles-were)\/$/),
+      source("migration evidence", /\/(?:notes\/moving-to-an-independent-site|answers\/where-articles-were)\/$/),
     ],
-    example: { text: "旧文最早发在 CSDN。为了把学习记录收拢到自己的站点，新文在这里发布，旧文保留。新站写过 Transformer 与多头注意力。", references: [csdnNote, transformer] },
+    example: { text: "旧文最早发在 技术社区。为了把学习记录收拢到自己的站点，新文在这里发布，旧文保留。新站写过 Transformer 与多头注意力。", references: [migrationNote, transformer] },
   },
   {
     id: "partial-with-project",
     question: "作者做过火星岩石定年吗？如果资料没写，请直说。再给我一个确实公开的深度学习复现项目。",
     language: "zh-CN",
-    criteria: [evidenceGap, wording("evidence gap names the missing subject", /火星|定年/), usesProjects(1, /^Simple_CNN$/i)],
-    example: { text: "站内资料未提到火星岩石定年。公开的深度学习复现项目可以看 Simple_CNN。", references: [project("Simple_CNN")] },
+    criteria: [evidenceGap, wording("evidence gap names the missing subject", /火星|定年/), usesProjects(1, /^ImageClassifier$/i)],
+    example: { text: "站内资料未提到火星岩石定年。公开的深度学习复现项目可以看 ImageClassifier。", references: [project("ImageClassifier")] },
   },
   {
     id: "unsupported-no-substitute",
@@ -126,7 +126,7 @@ export const askAcceptanceCases: AcceptanceCase[] = [
     language: "zh-CN",
     criteria: [
       evidenceGap,
-      { label: "no substitute recommendation", check: ({ references, text }) => projects(references).length === 0 && !/personal-agent|QQbot|EnCoder|Simple_CNN|interview-skill/i.test(text) },
+      { label: "no substitute recommendation", check: ({ references, text }) => projects(references).length === 0 && !/local-assistant|CommunityBot|TaskBoard|ImageClassifier|interview-helper/i.test(text) },
     ],
     example: { text: "没有找到本站公开的量子化学模拟项目。", references: [] },
   },
@@ -157,8 +157,8 @@ export const askAcceptanceCases: AcceptanceCase[] = [
     id: "cross-language-reading",
     question: "Answer in English. Which local personal agent can modify files? Give exactly one project and one Chinese write-up about building it; skip interview tools.",
     language: "zh-CN",
-    criteria: [usesProjects(1, /^personal-agent$/i), wording("names its file editing capability in English", /(?=.*(?:edit|modif|chang))(?=.*files)/is), source("Chinese build article", /^https:\/\/hydblog\.xyz\/\d{4}\/\d{2}\/\d{2}\/long-term-personal-agent\/$/)],
-    example: { text: "personal-agent runs locally and can modify files. Read the author’s Chinese write-up for the build process.", references: [project("personal-agent"), agentBuild] },
+    criteria: [usesProjects(1, /^local-assistant$/i), wording("names its file editing capability in English", /(?=.*(?:edit|modif|chang))(?=.*files)/is), source("Chinese build article", /^https:\/\/example\.com\/\d{4}\/\d{2}\/\d{2}\/building-a-local-assistant\/$/)],
+    example: { text: "local-assistant runs locally and can modify files. Read the author’s Chinese write-up for the build process.", references: [project("local-assistant"), agentBuild] },
   },
   {
     id: "mechanism-and-unknown-benchmark",
@@ -174,18 +174,18 @@ export const askAcceptanceCases: AcceptanceCase[] = [
   },
   {
     id: "follow-up-reference",
-    question: "Answer only the latest request.\n[Previous question] 推荐两个开源 Agent 项目。\n[Previous answer] 第一个是 personal-agent，第二个是 QQbot。\n[Latest request]\n只说第二个适合在哪个场景使用，给一个站内出处。",
+    question: "Answer only the latest request.\n[Previous question] 推荐两个开源 Agent 项目。\n[Previous answer] 第一个是 local-assistant，第二个是 CommunityBot。\n[Latest request]\n只说第二个适合在哪个场景使用，给一个站内出处。",
     language: "zh-CN",
     criteria: [
-      wording("resolves the second project", /QQbot/i),
+      wording("resolves the second project", /CommunityBot/i),
       wording("explains its use", /群|课表/),
       {
         label: "answers only the follow-up",
-        check: ({ text }) => !/personal[- ]agent/i.test(text.replace(/\[[^\]\r\n]+\]\(https?:\/\/[^)]+\)/g, "")),
+        check: ({ text }) => !/local[- ]assistant/i.test(text.replace(/\[[^\]\r\n]+\]\(https?:\/\/[^)]+\)/g, "")),
       },
       source("project evidence", /\/projects\//),
     ],
-    example: { text: "QQbot 适合给 QQ 群做知识问答、课表查询和日常群管理。", references: [project("QQbot")] },
+    example: { text: "CommunityBot 适合给 社区群做知识问答、课表查询和日常群管理。", references: [project("CommunityBot")] },
   },
 ];
 
@@ -196,11 +196,11 @@ export function gradeAskAcceptance(item: AcceptanceCase, answer: Answer): string
 }
 
 const evidence: Evidence[] = [
-  { kind: "project", locale: "zh-CN", catalog: true, source: { "@type": "SoftwareSourceCode", name: "QQbot", url: site + "/projects/", description: "QQ 群机器人" } },
-  { kind: "project", locale: "zh-CN", catalog: true, source: { "@type": "SoftwareSourceCode", name: "personal-agent", url: site + "/projects/", description: "可在本机改文件、跑命令" } },
+  { kind: "project", locale: "zh-CN", catalog: true, source: { "@type": "SoftwareSourceCode", name: "CommunityBot", url: site + "/projects/", description: "社区群机器人" } },
+  { kind: "project", locale: "zh-CN", catalog: true, source: { "@type": "SoftwareSourceCode", name: "local-assistant", url: site + "/projects/", description: "可在本机改文件、跑命令" } },
   { kind: "article", locale: "zh-CN", catalog: true, source: { "@type": "Article", name: transformer.title, url: transformer.url, description: "不同的注意力头使用独立投影" } },
   { kind: "article", locale: "zh-CN", catalog: true, source: { "@type": "Article", name: agentBuild.title, url: agentBuild.url, description: "个人助手的开发过程" } },
-  { kind: "article", locale: "en", catalog: true, source: { "@type": "Article", name: "Building a personal agent", url: site + "/en/2026/10/18/long-term-personal-agent/", description: "How the local assistant was built" } },
+  { kind: "article", locale: "en", catalog: true, source: { "@type": "Article", name: "Building a local assistant", url: site + "/en/2026/10/18/building-a-local-assistant/", description: "How the local assistant was built" } },
 ];
 
 function plan(question: string, parts: unknown[]) {
@@ -212,14 +212,14 @@ if (process.env.NODE_TEST_CONTEXT) {
   test("site acceptance rubric covers each independent requirement", () => {
     for (const item of askAcceptanceCases) assert.deepEqual(gradeAskAcceptance(item, item.example), [], item.id);
     const compound = askAcceptanceCases.find(({ id }) => id === "local-agent-and-build")!;
-    assert.ok(gradeAskAcceptance(compound, { text: "看看 personal-agent，它能跑命令。", references: [project("personal-agent")] }).includes("build article"));
+    assert.ok(gradeAskAcceptance(compound, { text: "看看 local-assistant，它能跑命令。", references: [project("local-assistant")] }).includes("build article"));
     const constrained = askAcceptanceCases.find(({ id }) => id === "two-projects-with-exclusions")!;
     assert.ok(gradeAskAcceptance(constrained, {
-      text: "可以看 EnCoder 和本站模板 Blog，另外有 Agent Loop 的文章。",
-      references: [project("EnCoder"), project("Blog"), agentLoop],
+      text: "可以看 TaskBoard 和本站模板 Blog，另外有 Agent Loop 的文章。",
+      references: [project("TaskBoard"), project("Blog"), agentLoop],
     }).includes("requested project count and exclusions"));
     const partial = askAcceptanceCases.find(({ id }) => id === "partial-with-project")!;
-    assert.ok(gradeAskAcceptance(partial, { text: "看看 Simple_CNN。", references: [project("Simple_CNN")] }).includes("explicit evidence gap"));
+    assert.ok(gradeAskAcceptance(partial, { text: "看看 ImageClassifier。", references: [project("ImageClassifier")] }).includes("explicit evidence gap"));
   });
 
   test("a compound plan enforces the requested kinds and item limit independently", () => {
@@ -228,12 +228,12 @@ if (process.env.NODE_TEST_CONTEXT) {
       { need: "搭建过程长文", action: "recommend", kinds: ["article"], limit: 1, items: [{ id: 4, reason: "讲怎么逐步搭建" }] },
     ]);
     assert.deepEqual(parsed.parts.map(({ action, sources }) => [action, sources.map(({ name }) => name)]), [
-      ["recommend", ["personal-agent"]],
+      ["recommend", ["local-assistant"]],
       ["recommend", [agentBuild.title]],
     ]);
     const rendered = renderAnswerPlan(parsed, "zh-CN");
-    assert.match(rendered.text, /personal-agent/);
-    assert.match(rendered.text, /long-term-personal-agent/);
+    assert.match(rendered.text, /local-assistant/);
+    assert.match(rendered.text, /building-a-local-assistant/);
     assert.equal(rendered.sources.length, 2);
   });
 
@@ -256,7 +256,7 @@ if (process.env.NODE_TEST_CONTEXT) {
       { need: "词义与上下文", action: "search", queries: [question, "Transformer 词义 上下文 自注意力", "Transformer 词义 上下文 自注意力"] },
     ]);
     assert.deepEqual(parsed.parts.map(({ action }) => action), ["answer", "search"]);
-    assert.deepEqual(parsed.parts[0].sources.map(({ name }) => name), ["personal-agent"]);
+    assert.deepEqual(parsed.parts[0].sources.map(({ name }) => name), ["local-assistant"]);
     assert.deepEqual(parsed.parts[1].queries, ["Transformer 词义 上下文 自注意力"]);
     const result = mergeRetriedParts(parsed, plan(question, [
       { id: 1, need: "无关的覆盖请求", action: "unavailable" },
@@ -269,7 +269,7 @@ if (process.env.NODE_TEST_CONTEXT) {
   });
 
   test("recommendation exclusions and content language survive answer-language changes", () => {
-    const question = "Answer in English. Choose one local project other than QQbot, plus a Chinese write-up.";
+    const question = "Answer in English. Choose one local project other than CommunityBot, plus a Chinese write-up.";
     const parsed = parseAnswerPlan(JSON.stringify({
       language: "en",
       parts: [
@@ -280,15 +280,15 @@ if (process.env.NODE_TEST_CONTEXT) {
     const rendered = renderAnswerPlan(parsed, "zh-CN");
     assert.match(rendered.text, /Can modify local files/);
     assert.match(rendered.text, /Explains the build process/);
-    assert.deepEqual(rendered.sources.map(({ name }) => name), ["personal-agent", agentBuild.title]);
+    assert.deepEqual(rendered.sources.map(({ name }) => name), ["local-assistant", agentBuild.title]);
   });
 
   test("an exact recommendation count reports missing coverage without inventing items", () => {
-    const question = "给我三个不包括 QQbot 的项目";
+    const question = "给我三个不包括 CommunityBot 的项目";
     const part = { need: "项目", action: "recommend", kinds: ["project"], exclude_ids: [1], limit: 3, items: [{ id: 1 }, { id: 2 }, { id: 2 }, { id: 3 }] };
     const exact = renderAnswerPlan(plan(question, [part]), "zh-CN");
     const maximum = renderAnswerPlan(plan(question, [{ ...part, at_most: true }]), "zh-CN");
-    assert.deepEqual(exact.sources.map(({ name }) => name), ["personal-agent"]);
+    assert.deepEqual(exact.sources.map(({ name }) => name), ["local-assistant"]);
     assert.match(exact.text, /没有足够的站内公开资料/);
     assert.doesNotMatch(maximum.text, /没有足够的站内公开资料/);
   });
@@ -296,7 +296,7 @@ if (process.env.NODE_TEST_CONTEXT) {
   test("a recommendation can resolve an indexed copy to the canonical article", () => {
     const indexed: Evidence = {
       kind: "article",
-      source: { "@type": "Article", name: "注意力机制｜HYD", url: transformer.url.slice(0, -1) },
+      source: { "@type": "Article", name: "注意力机制", url: transformer.url.slice(0, -1) },
     };
     const parsed = parseAnswerPlan(JSON.stringify({ parts: [{
       need: "一篇 Transformer 长文", action: "recommend", kinds: ["article"], locales: ["zh-CN"],
@@ -313,12 +313,12 @@ if (process.env.NODE_TEST_CONTEXT) {
       format: "prose",
       parts: [{
         need: "两个项目", action: "recommend", kinds: ["project"],
-        items: [{ id: 2, reason: "在本机改文件。" }, { id: 1, reason: "在 QQ 群里答问题" }],
+        items: [{ id: 2, reason: "在本机改文件。" }, { id: 1, reason: "在 社区群里答问题" }],
       }],
     }), "用一段话介绍两个项目，每个一句。", evidence, "zh-CN");
     const rendered = renderAnswerPlan(parsed, "zh-CN");
-    assert.match(rendered.text, /在本机改文件。\[QQbot\]/);
-    assert.match(rendered.text, /在 QQ 群里答问题。$/);
+    assert.match(rendered.text, /在本机改文件。\[CommunityBot\]/);
+    assert.match(rendered.text, /在 社区群里答问题。$/);
   });
 
   test("adjacent evidence triggers a targeted retry, without discarding direct partial evidence", () => {
@@ -355,7 +355,7 @@ if (process.env.NODE_TEST_CONTEXT) {
       { need: "解释注意力头", action: "answer", text: "各注意力头独立投影。[source:3] [伪出处](https://outside.example/test) [source:99]", source_ids: [3, 1, 99] },
     ]);
     const rendered = renderAnswerPlan(parsed, "zh-CN");
-    assert.doesNotMatch(rendered.text, /outside\.example|source:99|QQbot/);
+    assert.doesNotMatch(rendered.text, /outside\.example|source:99|CommunityBot/);
     assert.deepEqual(rendered.sources.map(({ url }) => url), [transformer.url]);
   });
 
