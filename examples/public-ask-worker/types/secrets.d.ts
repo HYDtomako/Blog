@@ -10,6 +10,7 @@ type Env = Omit<GeneratedEnv, "LEARNING_QUEUE"> & {
   PUBLIC_MCP_ORIGIN?: string;
   DEFAULT_LANGUAGE?: string;
   PUBLIC_ASK_PERSONA?: string;
+  MIN_GROUNDING_SCORE?: string;
   PERSIST_INTERACTIONS?: string;
   CF_AIG_TOKEN?: string;
 };
