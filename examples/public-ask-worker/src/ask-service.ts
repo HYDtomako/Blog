@@ -92,7 +92,7 @@ class OutputProblem extends Error {
 }
 
 const jsonHeaders = { "content-type": "application/json; charset=utf-8" };
-const PROMPT_VERSION = "public-ask-v13";
+const PROMPT_VERSION = "public-ask-v14";
 const AI_SEARCH_TIMEOUT_MS = 15_000;
 const AI_SEARCH_RETRY_TIMEOUT_MS = 4_000;
 const NO_TOKEN_USAGE: TokenUsage = { promptTokens: null, completionTokens: null, totalTokens: null };
