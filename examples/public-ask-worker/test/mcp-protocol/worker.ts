@@ -41,7 +41,8 @@ function createEnv(options: { rateLimited?: boolean; slowSearch?: boolean } = {}
     SITE_URL: "https://site.integration.local",
     DEFAULT_LANGUAGE: "en",
     DEEPSEEK_MODEL: "test-model",
-    DEEPSEEK_API_KEY: "test-key",
+    // A configured key sends empty-search summaries through the live model.
+    DEEPSEEK_API_KEY: "",
     ASK_RATE_LIMITER: {
       async limit() {
         return { success: rateOk };
