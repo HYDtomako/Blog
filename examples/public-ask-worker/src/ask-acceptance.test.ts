@@ -308,6 +308,19 @@ if (process.env.NODE_TEST_CONTEXT) {
     assert.doesNotMatch(rendered.text, /\[source:/);
   });
 
+  test("a prose recommendation gives each item its own sentence", () => {
+    const parsed = parseAnswerPlan(JSON.stringify({
+      format: "prose",
+      parts: [{
+        need: "两个项目", action: "recommend", kinds: ["project"],
+        items: [{ id: 2, reason: "在本机改文件。" }, { id: 1, reason: "在 QQ 群里答问题" }],
+      }],
+    }), "用一段话介绍两个项目，每个一句。", evidence, "zh-CN");
+    const rendered = renderAnswerPlan(parsed, "zh-CN");
+    assert.match(rendered.text, /在本机改文件。\[QQbot\]/);
+    assert.match(rendered.text, /在 QQ 群里答问题。$/);
+  });
+
   test("adjacent evidence triggers a targeted retry, without discarding direct partial evidence", () => {
     const question = "解释这个机制和它的实验数据";
     const parsed = plan(question, [

@@ -102,13 +102,18 @@ function recommendation(
   const lines = values.map(({ entry, reason }, index) => {
     const source = citation(entry.source);
     const item = source + (reason ? " — " + reason : "");
-    if (format === "prose" || values.length === 1) return item;
+    if (values.length === 1) return item;
+    if (format === "prose") {
+      const sentence = item.replace(/[,;:，；：、]+$/, "");
+      if (/[.!?。！？…]$/.test(sentence)) return sentence;
+      return sentence + (language === "zh-CN" ? "。" : ".");
+    }
     if (format === "numbered") return (index + 1) + ". " + item;
     return "- " + item;
   });
   const incomplete = [...kinds].some((kind) => !values.some(({ entry }) => entry.kind === kind))
     || (count !== undefined && selected.size < count && raw.at_most !== true);
-  const text = lines.join(format === "prose" ? (language === "zh-CN" ? "，" : ", ") : "\n\n");
+  const text = lines.join(format === "prose" ? (language === "zh-CN" ? "" : " ") : "\n\n");
   return {
     ...part,
     action: "recommend" as const,
