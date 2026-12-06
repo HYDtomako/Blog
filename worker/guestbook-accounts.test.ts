@@ -140,7 +140,11 @@ test('GitHub verifies OAuth state, reuses its account, and rejects callback repl
 	const called: Array<{ url: URL, body: unknown }> = []
 	globalThis.fetch = async (input, init) => {
 		const url = new URL(String(input))
+		assert.equal(init?.redirect, 'manual')
 		called.push({ url, body: init?.body })
+		if (url.hostname === 'github.com' && (init?.body as URLSearchParams).get('code') === 'upstream-redirect') {
+			return Response.redirect('https://example.invalid/', 302)
+		}
 		if (url.hostname === 'github.com') return Response.json({ access_token: 'github-test-access' })
 		if (url.hostname === 'api.github.com') return Response.json({ id: 12345, login: 'octocat' })
 		throw new Error(`Unexpected OAuth host: ${url.hostname}`)
@@ -185,8 +189,19 @@ test('GitHub verifies OAuth state, reuses its account, and rejects callback repl
 		const cancelCallback = `${github}/callback?state=${cancelState}&error=access_denied`
 		assert.equal((await request(env, cancelCallback, { headers: { cookie: cancelCookie } })).headers.get('location'), '/guestbook/?auth=failed')
 		await request(env, cancelCallback, { headers: { cookie: cancelCookie } })
+
+		const redirected = await request(env, github)
+		const redirectedState = new URL(redirected.headers.get('location')!).searchParams.get('state')
+		const redirectedCookie = cookieOf(redirected, '__Host-guestbook-oauth')
+		const rejectedRedirect = await request(env, `${github}/callback?state=${redirectedState}&code=upstream-redirect`, {
+			headers: { cookie: redirectedCookie },
+		})
+		assert.equal(rejectedRedirect.headers.get('location'), '/guestbook/?auth=failed')
+		assert.equal(rejectedRedirect.headers.getSetCookie().some((cookie) => cookie.startsWith('__Host-guestbook-account=')), false)
+		assert.equal(called.length, 5)
 		const events = await audit(env)
 		assert.deepEqual(events.map((event) => [event.action, event.provider, event.outcome, event.reason]), [
+			['login', 'github', 'failed', 'oauth_failed'],
 			['login', 'github', 'failed', 'oauth_cancelled'],
 			['login', 'github', 'success', null],
 			['login', 'github', 'success', null],
