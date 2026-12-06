@@ -51,7 +51,7 @@ function stub(init: Partial<Stub> = {}, children: Record<string, Stub> = {}): St
 	};
 }
 
-function docStub(root: Stub | null, hostname = 'example.com', webdriver = false) {
+function docStub(root: Stub | null, hostname = 'hydblog.xyz', webdriver = false) {
 	return {
 		querySelector: (selector: string) => (selector === '[data-page-stats]' ? root : null),
 		defaultView: { location: { hostname }, navigator: { webdriver } },
@@ -116,7 +116,11 @@ test('parsePageStatsSnapshot rejects payloads without numeric counts', () => {
 
 test('requestPageStats posts the event and degrades to null on failure', async () => {
 	const calls: Array<{ url: string; body: Record<string, unknown> | null }> = [];
-	const config = { path: '/a/', endpoint: '/api/stats/page', labels: { like: 'Like', unlike: 'Unlike' } };
+	const config = {
+		path: '/a/',
+		endpoint: '/api/stats/page',
+		labels: { like: 'Like', unlike: 'Unlike', likeFailed: 'Try again' },
+	};
 	const snapshot = await requestPageStats(
 		config,
 		'view',
@@ -147,11 +151,11 @@ test('renderPageStats fills counts and like state', () => {
 			likes: likes as unknown as HTMLElement,
 			like: button as unknown as HTMLButtonElement,
 		},
-		{ path: '/a/', views: 12, likes: 3, liked: true },
-		{ like: 'Like this', unlike: 'Remove like' },
+		{ path: '/a/', views: 1234, likes: 3, liked: true },
+		{ like: 'Like this', unlike: 'Remove like', likeFailed: 'Try again' },
 	);
 	assert.equal(root.hidden, false);
-	assert.equal(views.textContent, '12');
+	assert.equal(views.textContent, '1,234');
 	assert.equal(likes.textContent, '3');
 	assert.equal(button.getAttribute('aria-pressed'), 'true');
 	assert.equal(button.getAttribute('aria-label'), 'Remove like');
@@ -195,14 +199,32 @@ test('initPageStats counts a view, then toggles the like button', async () => {
 	assert.equal(button.getAttribute('aria-disabled'), null);
 });
 
-test('initPageStats skips counting on localhost and for automated browsers', async () => {
-	const calls: Array<{ url: string; body: Record<string, unknown> | null }> = [];
-	const root = stub({ dataset: { statsPath: '/a/' } }, { '[data-stats-like]': stub() });
-	initPageStats(docStub(root, 'localhost'), fetchStub([{ views: 1, likes: 0 }], calls));
-	await settling();
-	assert.equal(calls.length, 0);
-	assert.equal(root.hidden, true);
-
-	assert.equal(shouldCountView(docStub(null, 'example.com', true)), false);
+test('localhost and automated browsers show stats without counting a view', async () => {
+	for (const [host, webdriver] of [['localhost', false], ['hydblog.xyz', true]] as const) {
+		const calls: Array<{ url: string; body: Record<string, unknown> | null }> = [];
+		const root = stub({ dataset: { statsPath: '/a/' } }, { '[data-stats-like]': stub() });
+		initPageStats(docStub(root, host, webdriver), fetchStub([{ views: 1, likes: 0 }], calls));
+		await settling();
+		assert.deepEqual(calls, [{ url: '/api/stats/page?path=%2Fa%2F', body: null }]);
+		assert.equal(root.hidden, false);
+	}
+	assert.equal(shouldCountView(docStub(null, 'hydblog.xyz', true)), false);
 	assert.equal(shouldCountView(docStub(null)), true);
+});
+
+test('a failed like keeps the count and shows a retry message', async () => {
+	const button = stub();
+	const feedback = stub();
+	const likes = stub();
+	const root = stub({ dataset: { statsPath: '/a/' } }, {
+		'[data-stats-like]': button, '[data-stats-likes]': likes, '[data-stats-feedback]': feedback,
+	});
+	initPageStats(docStub(root), fetchStub([{ views: 1, likes: 3, liked: false }, null], []));
+	await settling();
+	button.click();
+	await settling();
+	assert.equal(likes.textContent, '3');
+	assert.equal(button.getAttribute('aria-pressed'), 'false');
+	assert.equal(button.getAttribute('aria-disabled'), null);
+	assert.match(feedback.textContent, /Try again/);
 });

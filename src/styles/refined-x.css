@@ -2016,20 +2016,6 @@ h4 {
   font-size: 12.5px;
   text-align: center;
 }
-.page-stats {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-.article-foot .page-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin: 0 0 32px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line-soft);
-}
-.page-stats-views b,
 .like-btn b {
   font-weight: 600;
   color: var(--ink);

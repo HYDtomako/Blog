@@ -68,22 +68,41 @@ stale responses cannot replace a newer view.
 ## Guestbook
 
 `/guestbook/` and `/en/guestbook/` render `src/components/pages/GuestbookPage.astro`, which mounts
-`src/components/GuestbookBoard.astro`: an anonymous message board served by the same site Worker
+`src/components/GuestbookBoard.astro`: a public message board served by the same site Worker
 (`worker/guestbook-service.ts`, `worker/guestbook-store.ts`, D1 `your-blog-stats`) on the same-origin
 `/api/guestbook/*` paths, gated by `guestbook.enabled` in `site.config.mjs`. Messages are plain text,
-two levels deep (a top-level message plus its replies), with per-visitor likes and retraction of your
-own fresh messages; the board stays hidden when the API is unreachable. The route helpers every
-handler shares (`json`, `failure`, `readJsonBody`, `isRateLimited`, `toErrorResponse`) live in
-`worker/http.ts`.
+two levels deep for visitors (a top-level message plus its replies), with per-visitor likes and
+retraction of your own fresh messages. The board stays hidden when the API is unreachable.
 
-Identity and abuse control reuse the stats machinery: `worker/actor.ts` derives a weekly IP pseudonym
-from `STATS_ACTOR_SECRET` — set it with `npx wrangler secret put STATS_ACTOR_SECRET`, and without it
-every guestbook route answers 503 `guestbook_unavailable` — `GUESTBOOK_RATE_LIMITER` throttles each
-visitor, and the store enforces a 10 second cooldown plus per-minute and per-day caps. The actor hash
-never leaves the server — the API returns only `mine`, `liked`, and a 4-character `handle`.
+Posting and replying require an account. Visitors can register with an email, username and password,
+then sign in with the username or email. Passwords use salted scrypt and sign-in uses a 30-day
+HttpOnly cookie with a server-side session. The internal `GUESTBOOK_PASSWORD_HASHER` Durable Object
+runs scrypt within its own CPU budget on Workers Free. It stores no passwords or keys.
+Email acts as a private login identifier. This flow
+requires no mail service and has no email verification or mail-based password reset.
+The Worker binds GitHub sign-ins to their GitHub user IDs. They create separate accounts from
+password registration. For provider configuration and callbacks, see the guestbook section in
+`README.md`. Migration `0006_guestbook_accounts.sql` adds accounts, sessions and OAuth state.
+
+Anonymous visitors can read and like with a browser cookie. Signed-in visitors use their account
+for likes, authorship and post-rate limits. Legacy anonymous messages keep their handles and likes.
+The Worker also applies network rate limits using weekly IP pseudonyms. Auth and guestbook routes
+use separate rate-limiter bindings and require `STATS_ACTOR_SECRET`.
+
+The admin console's 登录与注册 tab lists guestbook authentication events newest first. Migration
+`0007_guestbook_auth_events.sql` records account creation and session creation with database triggers.
+The auth routes also record rejected credential submissions and verified OAuth failures or cancellations.
+The log starts when the migration is applied. It omits raw submitted credentials, addresses and OAuth
+tokens. The admin API joins the existing account name and, for successful events, its stored email.
+
+Logging in to `/admin` issues a seven-day HttpOnly cookie scoped to owner replies. The same browser
+can open the public board and use 以博主身份回复 on any entry. The front end posts to
+`POST /api/guestbook/owner-reply` with `body` and `parentId`. The Worker verifies the session before
+writing. The existing `POST /api/admin/guestbook/reply` route remains available from 留言管理.
+Both routes store a fixed owner identity with `is_owner = 1` and render replies as 博主.
 
 ```sh
-npm run db:migrate:local   # applies worker/migrations, including 0002_guestbook.sql
+npm run db:migrate:local   # applies worker/migrations, including 0002_guestbook.sql and 0005_guestbook_owner.sql
 npm run dev:worker         # ./dist assets plus /api/stats/* and /api/guestbook/*
 npm run test:guestbook     # board tests; the worker tests run under npm run test:stats
 ```

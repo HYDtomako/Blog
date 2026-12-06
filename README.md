@@ -18,7 +18,7 @@
 | ---------- | ------------------------------------------------------------------------------------------------------------------------ |
 | 阅读       | 博客（`/writing/`）、随笔（`/notes/`）、项目（`/projects/`）、常见问题（`/answers/`）、关于（`/about/`）、标签聚合、明暗主题、默认双语（`zh-CN` 在 `/`，`en` 在 `/en/`） |
 | 友链       | `/links/` 的深海声纳：每个友链是一个信号点，位置由网址哈希稳定决定；悬停/轻触看卡片，点击直达对方站点，页面底部还有一面公开的「收到的信号」墙 |
-| 留言板     | `/guestbook/` 的匿名留言墙：不用注册就能发言，支持 Emoji、点赞与两级回复，自己刚发的留言可以撤回；没有部署 `worker/` 时整块自动隐藏 |
+| 留言板 | `/guestbook/` 可公开浏览和点赞。用本站账号或 GitHub 登录后可留言和回复，也可撤回自己刚发的留言 |
 | 提问       | `⌘K` 浮层与 `/ask` 页面，在常见问题、文章与随笔里检索；可选接入实时 AI 回答                                                |
 | 机器可读   | `/llms.txt`、`/llms-full.txt`、每个页面的 Markdown 镜像、`/api/*.json`、`/openapi.json`、`/.well-known/about.json`、`/rss.xml`、`/robots.txt`、站点地图 |
 | 统计       | 可选：首页显示站点总量，文章/随笔显示浏览量并支持点赞，由同源的 Cloudflare Worker + D1 提供                              |
@@ -93,7 +93,7 @@ overlay 的字段会覆盖默认值。
 | `comments.repo` / `repoId` / `category` / `categoryId` | 可选的 giscus 配置；四项都空 = 关闭评论                                       |
 | `stats.enabled` / `stats.url`        | 统计开关，模板默认关闭（`false`）；部署好 `worker/` 后改成 `true`；`url` 留空表示同源接口             |
 | `readingProgress.enabled`        | 阅读进度水球开关（文章、`/projects/`、`/about/` 右下角随滚动注水），默认打开                          |
-| `guestbook.enabled` / `guestbook.url` | 匿名留言板开关，默认打开；`url` 留空表示同源接口                                              |
+| `guestbook.enabled` / `guestbook.url` | 留言板开关和 API 地址。账号登录要求页面和 API 同源，默认留空 |
 | `links.enabled` / `links.url`        | 友链页底部的「发送信号」与公开信号墙开关，默认打开；没有部署 `worker/` 时页面会自己把这一块隐藏        |
 | `redirects`                          | 旧路径到新路径的跳转表，示例条目可以删掉                                                        |
 | `contentRoot`、`publicDir`、`outDir`、`assetSource` | 内容、静态资源、构建产物的位置；也可以把内容仓库放在模板之外                     |
@@ -256,7 +256,7 @@ proofPoints: [已有 2000 位用户在用]
 | `name`                                         | 你的 Worker 名字                                            |
 | `d1_databases[0].database_name` / `database_id` | 你创建的 D1 数据库（`npx wrangler d1 create <名字>`，把 id 填回来） |
 | `routes[0].pattern`                            | 你的自定义域名；不想绑定域名就删掉整个 `routes` 段，用 `*.workers.dev` |
-| `ratelimits[].namespace_id`                    | 你自己的限流命名空间 id（统计、留言板、友链各一个）                   |
+| `ratelimits[].namespace_id`                    | 为统计、留言板、账号登录和友链分别设置限流命名空间 ID |
 
 ```sh
 npx wrangler login
@@ -272,10 +272,15 @@ D1 数据库名也出现在 `package.json` 的 `db:migrate` / `db:migrate:local`
 统计是运行时可选的：接口不可用时组件会自己隐藏，页面其余部分不受影响。点赞只按每周轮换的 HMAC 假名去重，
 不保存 IP。模板默认 `stats.enabled: false`，构建里不会出现统计组件；部署好 Worker 后把它改成 `true` 即可。
 
-留言板（`/guestbook/`）复用同一套身份和同一份 D1（`worker/migrations/0002_guestbook.sql`）：发帖、点赞、撤回都走
-`/api/guestbook/*`，作者哈希只在服务端参与判断，不会返回给浏览器。它需要
-`npx wrangler secret put STATS_ACTOR_SECRET`（与点赞共用），缺少时整个留言板返回 503 并自动隐藏；
-把 `guestbook.enabled` 设为 `false` 即可关闭。
+留言板（`/guestbook/`）可公开浏览和点赞。留言和回复需要登录。访客可以用邮箱、用户名和至少 8 个字符的密码注册，再用「用户名或邮箱 + 密码」登录。邮箱只用作私有登录标识，当前注册流程无需邮件服务。博主登录 `/admin` 后，可以在同一浏览器打开留言板，以「博主」身份直接回复。
+
+留言板使用现有 D1 和 `STATS_ACTOR_SECRET`。先应用 `0006_guestbook_accounts.sql` 和 `0007_guestbook_auth_events.sql`，本地可用 `npm run db:migrate:local`。后台「登录与注册」可按操作和结果筛选留言板账号活动，记录从启用时开始。将 GitHub OAuth 应用的 Client ID 和 Client Secret 设置到 Worker 后，即可使用表单下方的 GitHub 登录入口。生产环境的 Secret 使用 `npx wrangler secret put <变量名>` 写入。
+
+| 登录方式 | Worker 变量 | 回调地址 |
+| --- | --- | --- |
+| GitHub OAuth App | `GUESTBOOK_GITHUB_CLIENT_ID`、`GUESTBOOK_GITHUB_CLIENT_SECRET` | `https://your-blog.example/api/guestbook/auth/github/callback` |
+
+自托管时把回调域名换成自己的站点域名。把 `guestbook.enabled` 设为 `false` 可以关闭留言板。
 
 友链信号墙走 `POST /api/links` 与 `GET /api/links`，复用同一份 D1（`worker/migrations/0003_links.sql`）和
 同一套匿名假名机制。它需要 `npx wrangler secret put STATS_ACTOR_SECRET`；缺少时发帖返回 503 并显示为

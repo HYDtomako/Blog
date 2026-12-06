@@ -80,14 +80,10 @@ const showToc = shouldShowToc(tocItems);
         <div class="prose article-body">
           <slot />
         </div>
+        {siteConfig.stats?.enabled && <PageStats path={withBase(`/${entry.id}/`)} />}
       </div>
     </div>
 
-    {siteConfig.stats?.enabled && (
-      <footer class="article-foot">
-        <PageStats path={withBase(`/${entry.id}/`)} />
-      </footer>
-    )}
   </article>
 ) : contentType !== 'article' ? (
   <slot />
@@ -147,6 +143,7 @@ const showToc = shouldShowToc(tocItems);
           )}
           <slot />
         </div>
+        {siteConfig.stats?.enabled && <PageStats path={withBase(`/${entry.id}/`)} />}
       </div>
       {showToc && <ArticleToc part="rail" items={tocItems} />}
     </div>
@@ -154,7 +151,6 @@ const showToc = shouldShowToc(tocItems);
     {siteConfig.readingProgress?.enabled && <ScrollWaterBall />}
 
     <footer class="article-foot">
-      {siteConfig.stats?.enabled && <PageStats path={withBase(`/${entry.id}/`)} />}
       {seriesMeta && series && (
         <div class="article-return">
           <a class="btn btn-ghost" href={localizedHref(locale, `/writing/${series}/`)}>

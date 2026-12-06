@@ -43,6 +43,14 @@ export async function readTotalStats(db: D1Database): Promise<TotalStatsView> {
 	return totalStatsBody(row)
 }
 
+export async function readPageStatsSnapshot(db: D1Database, path: string, actorId: string | null): Promise<PageStatsView> {
+	const [stats, liked] = await Promise.all([
+		readPageStats(db, path),
+		actorId !== null && readLiked(db, path, actorId),
+	])
+	return pageStatsBody(path, stats, liked)
+}
+
 export async function checkDatabase(db: D1Database): Promise<boolean> {
 	const row = await db.prepare(PING_SELECT).first<{ ok: number }>()
 	return row?.ok === 1

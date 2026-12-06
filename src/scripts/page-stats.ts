@@ -10,6 +10,7 @@ export type PageStatsSnapshot = {
 export type PageStatsLabels = {
 	like: string;
 	unlike: string;
+	likeFailed: string;
 };
 
 export type PageStatsConfig = {
@@ -25,7 +26,11 @@ export type PageStatsElements = {
 	like: HTMLButtonElement | null;
 };
 
-const FALLBACK_LABELS: PageStatsLabels = { like: 'Like', unlike: 'Remove like' };
+const FALLBACK_LABELS: PageStatsLabels = {
+	like: 'Like',
+	unlike: 'Remove like',
+	likeFailed: 'Could not update the like. Try again.',
+};
 
 export function readPageStatsConfig(root: HTMLElement): PageStatsConfig | null {
 	const path = root.dataset?.statsPath ?? '';
@@ -54,16 +59,18 @@ export function parsePageStatsSnapshot(value: unknown, fallbackPath: string): Pa
 
 export async function requestPageStats(
 	config: PageStatsConfig,
-	event: PageStatsEvent,
+	event: PageStatsEvent | 'snapshot',
 	fetchImpl: typeof fetch,
 ): Promise<PageStatsSnapshot | null> {
 	try {
-		const response = await fetchImpl(config.endpoint, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ path: config.path, event }),
-			keepalive: true,
-		});
+		const response = event === 'snapshot'
+			? await fetchImpl(`${config.endpoint}?${new URLSearchParams({ path: config.path })}`)
+			: await fetchImpl(config.endpoint, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ path: config.path, event }),
+				keepalive: true,
+			});
 		if (!response.ok) return null;
 		return parsePageStatsSnapshot(await response.json(), config.path);
 	} catch {
@@ -77,8 +84,9 @@ export function renderPageStats(
 	labels: PageStatsLabels,
 ) {
 	elements.root.hidden = false;
-	if (elements.views) elements.views.textContent = String(snapshot.views);
-	if (elements.likes) elements.likes.textContent = String(snapshot.likes);
+	const count = new Intl.NumberFormat(elements.root.dataset.statsLocale || 'en').format;
+	if (elements.views) elements.views.textContent = count(snapshot.views);
+	if (elements.likes) elements.likes.textContent = count(snapshot.likes);
 	if (!elements.like) return;
 	const label = snapshot.liked ? labels.unlike : labels.like;
 	elements.like.setAttribute('aria-pressed', String(snapshot.liked));
@@ -105,24 +113,25 @@ export function initPageStats(doc: Document = document, fetchImpl: typeof fetch 
 		likes: root.querySelector<HTMLElement>('[data-stats-likes]'),
 		like: root.querySelector<HTMLButtonElement>('[data-stats-like]'),
 	};
+	const feedback = root.querySelector<HTMLElement>('[data-stats-feedback]');
 	let snapshot: PageStatsSnapshot | null = null;
 	const apply = (next: PageStatsSnapshot) => {
 		snapshot = next;
 		renderPageStats(elements, next, config.labels);
 	};
-	if (shouldCountView(doc)) {
-		void requestPageStats(config, 'view', fetchImpl).then((next) => {
-			if (next) apply(next);
-		});
-	}
+	void requestPageStats(config, shouldCountView(doc) ? 'view' : 'snapshot', fetchImpl).then((next) => {
+		if (next) apply(next);
+	});
 	const button = elements.like;
 	if (!button) return;
 	button.addEventListener('click', () => {
 		if (button.getAttribute('aria-disabled') === 'true') return;
 		button.setAttribute('aria-disabled', 'true');
+		if (feedback) feedback.textContent = '';
 		void requestPageStats(config, snapshot?.liked ? 'unlike' : 'like', fetchImpl).then((next) => {
 			button.removeAttribute('aria-disabled');
 			if (next) apply(next);
+			else if (feedback) feedback.textContent = config.labels.likeFailed;
 		});
 	});
 }

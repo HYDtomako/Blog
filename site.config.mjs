@@ -82,10 +82,7 @@ const defaults = {
 	intro: {
 		enabled: true,
 	},
-	/**
-	 * Anonymous guestbook at /guestbook/. Keep `url` empty for same-origin; point it at
-	 * `wrangler dev` while developing the API.
-	 */
+	/** Guestbook at /guestbook/. Serve the built site and the account APIs on the same origin. */
 	guestbook: {
 		enabled: true,
 		url: '',

@@ -19,7 +19,7 @@ Start from the [`template` branch](https://github.com/HYDtomako/Blog/tree/templa
 | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Reading         | Blog (`/writing/`), notes (`/notes/`), projects (`/projects/`), curated answers (`/answers/`), about (`/about/`), topics, light/dark theme, two locales — `zh-CN` at `/` and `en` at `/en/` |
 | Links           | `/links/`: every friend is a signal on a deep-sea sonar, placed by a hash of its own URL — hover or tap for the card, click to leave. Under it, a public wall of the links visitors send in |
-| Guestbook       | `/guestbook/`: an anonymous board on the site Worker + D1, with an emoji picker, likes, two-level replies and retraction of your own fresh messages |
+| Guestbook       | `/guestbook/` is open for reading and liking. Sign in with a site account or GitHub to post, reply, or retract a recent message you wrote |
 | Asking          | `⌘K` overlay and the `/ask` page, searching curated answers, articles and notes; optional live AI answers               |
 | Machine-readable | `/llms.txt`, `/llms-full.txt`, a Markdown mirror for every page, `/api/*.json`, `/openapi.json`, `/.well-known/about.json`, `/rss.xml`, `/robots.txt`, sitemap |
 | Counters        | Optional site totals on the home page and per-page views + likes, served same-origin by a Cloudflare Worker with D1     |
@@ -96,7 +96,7 @@ template with an overlay file `instance.config.mjs` (git-ignored) or the
 | `ask.askUrl` / `mcpUrl` / `healthUrl` | Optional Live Ask endpoints; leave empty for the static-only site                      |
 | `comments.repo` / `repoId` / `category` / `categoryId` | Optional giscus identifiers; all four empty = comments off         |
 | `stats.enabled` / `stats.url`      | Counters on/off; `url` empty means same-origin                                            |
-| `guestbook.enabled` / `guestbook.url` | Guestbook on/off; needs the site Worker. Removing `guestbook.enabled` (or setting it to `false`) hides the board and its copy |
+| `guestbook.enabled` / `guestbook.url` | Guestbook enablement and API address. Sign-in requires a same-origin API, which is the default |
 | `links.enabled` / `links.url`      | The "send a signal" box and the public wall under the sonar; without a Worker route the page hides that block itself. The sonar itself is content and always renders |
 | `readingProgress.enabled`          | The corner ball that fills as you read articles, `/projects/` and `/about/`               |
 | `redirects`                        | Old path → new path map; delete the sample entries                                        |
@@ -266,7 +266,7 @@ Step-by-step notes: [`docs/deploy-static.md`](docs/deploy-static.md).
 | `name`                               | Your Worker name                                             |
 | `d1_databases[0].database_name` / `database_id` | The D1 database you create (`npx wrangler d1 create <name>`, then paste the id) |
 | `routes[0].pattern`                  | Your custom domain, or drop the `routes` block to stay on `*.workers.dev` |
-| `ratelimits[].namespace_id`          | Namespace ids of your own — one each for stats, the guestbook and links |
+| `ratelimits[].namespace_id`          | A separate namespace ID for stats, the guestbook, account login, and links |
 
 ```sh
 npx wrangler login
@@ -283,10 +283,9 @@ Counters are optional at runtime: when the API is unreachable the widgets hide t
 rest of the page is unaffected. Likes are stored against a weekly HMAC pseudonym; no IP addresses
 are kept. The template ships with `stats.enabled: false`; set it to `true` once the Worker is deployed.
 
-The guestbook (`/guestbook/`) reuses the same identity and the same D1: posting, replying, liking and
-retracting all go through `/api/guestbook/*`, and the author hash is only ever compared on the
-server — it never reaches the browser. It needs `npx wrangler secret put STATS_ACTOR_SECRET`; without
-that secret every guestbook route answers 503 and the board hides itself.
+The guestbook is public to read and like. Visitors can register with an email, username, and a password of at least eight characters, then sign in with either the username or email. The email is a private sign-in identifier and registration needs no mail service. Sign in to `/admin` to reply as the blog owner from the guestbook in the same browser.
+
+The guestbook uses the shared D1 database and `STATS_ACTOR_SECRET`. Apply the migrations in `worker/migrations/` to enable accounts and the authentication activity log. To enable GitHub sign-in, create an OAuth App and set its callback to `https://your-blog.example/api/guestbook/auth/github/callback` on your site domain. Use `npx wrangler secret put <name>` to set `GUESTBOOK_GITHUB_CLIENT_ID` and `GUESTBOOK_GITHUB_CLIENT_SECRET`. Set `guestbook.enabled` to `false` to hide the board.
 
 The links wall goes through `POST /api/links` and `GET /api/links`, again on the same D1
 (`worker/migrations/0003_links.sql`) and the same pseudonym. It needs the same
