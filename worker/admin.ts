@@ -1,6 +1,9 @@
 import type { Env } from './env.ts'
+import { sameSecret } from './actor.ts'
 import { failure, json, readJsonBody, toErrorResponse } from './http.ts'
 import { ADMIN_HTML } from './admin-page.ts'
+import { readGuestbookAuthEvents } from './guestbook-auth-events.ts'
+import { clearGuestbookOwnerCookie, issueGuestbookOwnerCookie } from './guestbook-identity.ts'
 import { MAX_MESSAGE_BYTES, parseMessageBody } from './guestbook-service.ts'
 import { createOwnerReply, deleteMessageTree } from './guestbook-store.ts'
 
@@ -70,6 +73,14 @@ export async function handleAdmin(
 		if (request.method !== 'GET') return methodNotAllowed('GET')
 		return json(await readOverview(env))
 	}
+	if (pathname === '/api/admin/guestbook/session') {
+		if (request.method === 'DELETE') {
+			return json({ ok: true }, 200, { 'set-cookie': clearGuestbookOwnerCookie() })
+		}
+		if (request.method !== 'POST') return methodNotAllowed('POST, DELETE')
+		const cookie = await issueGuestbookOwnerCookie(env)
+		return json({ ok: true }, 200, cookie ? { 'set-cookie': cookie } : {})
+	}
 	if (pathname === '/api/admin/pages') {
 		if (request.method !== 'GET') return methodNotAllowed('GET')
 		return json(await readPages(env))
@@ -81,6 +92,14 @@ export async function handleAdmin(
 	if (pathname === '/api/admin/guestbook') {
 		if (request.method !== 'GET') return methodNotAllowed('GET')
 		return json(await readGuestbook(env))
+	}
+	if (pathname === '/api/admin/auth-events') {
+		if (request.method !== 'GET') return methodNotAllowed('GET')
+		try {
+			return json(await readGuestbookAuthEvents(env.STATS_DB, new URL(request.url).searchParams))
+		} catch (error) {
+			return toErrorResponse(error)
+		}
 	}
 	if (pathname === '/api/admin/links') {
 		if (request.method !== 'GET') return methodNotAllowed('GET')
@@ -274,18 +293,4 @@ async function isAuthorized(request: Request, env: Env): Promise<boolean> {
 	const header = request.headers.get('authorization')
 	if (header === null || !header.startsWith('Bearer ')) return false
 	return sameSecret(header.slice('Bearer '.length), expected)
-}
-
-/** Compares the two secrets through their digests so the check does not leak length. */
-async function sameSecret(a: string, b: string): Promise<boolean> {
-	const encoder = new TextEncoder()
-	const [digestA, digestB] = await Promise.all([
-		crypto.subtle.digest('SHA-256', encoder.encode(a)),
-		crypto.subtle.digest('SHA-256', encoder.encode(b)),
-	])
-	const bytesA = new Uint8Array(digestA)
-	const bytesB = new Uint8Array(digestB)
-	let diff = 0
-	for (let i = 0; i < bytesA.length; i += 1) diff |= bytesA[i] ^ bytesB[i]
-	return diff === 0
 }

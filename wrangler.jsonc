@@ -17,9 +17,18 @@
 			"migrations_dir": "worker/migrations"
 		}
 	],
+	"durable_objects": {
+		"bindings": [
+			{ "name": "GUESTBOOK_PASSWORD_HASHER", "class_name": "GuestbookPasswordHasher" }
+		]
+	},
+	"migrations": [
+		{ "tag": "guestbook-password-v1", "new_sqlite_classes": ["GuestbookPasswordHasher"] }
+	],
 	"ratelimits": [
 		{ "name": "STATS_RATE_LIMITER", "namespace_id": "300001", "simple": { "limit": 120, "period": 60 } },
 		{ "name": "GUESTBOOK_RATE_LIMITER", "namespace_id": "300002", "simple": { "limit": 20, "period": 60 } },
+		{ "name": "GUESTBOOK_AUTH_RATE_LIMITER", "namespace_id": "300004", "simple": { "limit": 8, "period": 60 } },
 		{ "name": "LINKS_RATE_LIMITER", "namespace_id": "300003", "simple": { "limit": 6, "period": 60 } }
 	],
 	"routes": [

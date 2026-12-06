@@ -1,6 +1,6 @@
 export const ADMIN_SCRIPT = String.raw`
-var TABS=[['overview','站点概况'],['traffic','访问统计'],['links','友链申请'],['guestbook','留言管理']];
-var TOKEN_KEY='hydblog_admin_token',token='',current='overview',generation=0,data={},busy=false;
+var TABS=[['overview','站点概况'],['traffic','访问统计'],['links','友链申请'],['guestbook','留言管理'],['auth-events','登录与注册']];
+var TOKEN_KEY='hydblog_admin_token',token='',current='overview',generation=0,data={},busy=false,ownerSession;
 var panel=document.getElementById('panel'),statusEl=document.getElementById('status'),login=document.getElementById('login'),shell=document.getElementById('shell'),tokenInput=document.getElementById('token');
 try{token=localStorage.getItem(TOKEN_KEY)||''}catch(e){}
 function store(){try{if(token)localStorage.setItem(TOKEN_KEY,token);else localStorage.removeItem(TOKEN_KEY)}catch(e){}}
@@ -40,10 +40,105 @@ function safeLink(l){var a=el('span',null,l.name);try{var u=new URL(l.url);if(u.
 async function mutate(path,payload,card,success){if(busy)return;var id=generation;busy=true;var buttons=card.querySelectorAll('button');buttons.forEach(function(b){b.disabled=true});setStatus('正在处理…');try{await api(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});if(id!==generation)return;success();setStatus('操作成功，正在同步…');await render()}catch(e){if(id===generation)setStatus('操作失败：'+e.message,true)}finally{busy=false;buttons.forEach(function(b){b.disabled=false})}}
 function links(){var s=section('友链申请');s.appendChild(note('通过后自动公开并接入前台声纳；访客打开或返回页面时同步。静态 content/links.json 条目独立管理。最近 200 条申请，筛选计数仅针对已加载记录。'));var list=el('div');var controlsEl=controls(s,'搜索站点、域名或描述',[['pending','待处理'],['approved','已通过'],['rejected','已拒绝'],['all','全部']],drawLinks);s.appendChild(list);function drawLinks(q,status){clear(list);var rows=data.links.links.filter(function(l){return(status==='all'||l.status===(status||'pending'))&&[l.name,l.domain,l.description,l.url].join(' ').toLowerCase().includes(q||'')});list.appendChild(note('显示 '+rows.length+' 条 / 已加载 '+data.links.links.length+' 条'));if(!rows.length)list.appendChild(note(data.links.links.length?'没有符合筛选条件的申请。':'还没有友链申请。','empty'));rows.forEach(function(l){var card=el('article','record'),head=el('div','record-head');head.appendChild(safeLink(l));head.appendChild(el('span','tag '+l.status,labels[l.status]||'未知'));card.appendChild(head);card.appendChild(note(l.domain+' · #'+l.id+' · '+time(l.created_at)));card.appendChild(el('p','body',l.description||'暂无描述'));var actions=el('div','actions');[['approved','通过'],['rejected','拒绝'],['pending','设为待处理']].forEach(function(x){if(l.status!==x[0])actions.appendChild(button(x[1],function(){return mutate('links/status',{id:l.id,status:x[0]},card,function(){l.status=x[0]})}))});actions.appendChild(button('删除',function(){if(confirm('永久删除友链申请「'+l.name+'」？此操作无法撤销。'))return mutate('links/delete',{id:l.id},card,function(){})},'danger'));card.appendChild(actions);list.appendChild(card)})}drawLinks('',controlsEl[1].value)}
 function guestbook(){var s=section('留言管理');s.appendChild(note('最近 200 条留言及回复。每条都可以回复，前台显示为博主。删除主留言会同时删除其回复和相关点赞，无法撤销。'));var list=el('div');controls(s,'搜索留言正文或编号',[['all','全部'],['root','主留言'],['reply','回复']],drawMessages);s.appendChild(list);function drawMessages(q,filter){clear(list);var rows=data.guestbook.messages.filter(function(m){return(filter!=='root'||!m.parent_id)&&(filter!=='reply'||m.parent_id)&&[m.body,m.id].join(' ').toLowerCase().includes(q||'')});list.appendChild(note('显示 '+rows.length+' 条 / 已加载 '+data.guestbook.messages.length+' 条'));if(!rows.length)list.appendChild(note(data.guestbook.messages.length?'没有匹配的留言。':'还没有留言。','empty'));rows.forEach(function(m){var card=el('article','record');card.appendChild(note((m.parent_id?'回复 #'+m.parent_id+' · #'+m.id:'主留言 #'+m.id)+(m.is_owner?' · 博主':'')+' · '+time(m.created_at)+' · '+number(m.likes)+' 赞'));card.appendChild(el('p','body',m.body));var actions=el('div','actions');var replyBox=el('form','reply-box');replyBox.hidden=true;var replyInput=el('textarea');replyInput.placeholder='以博主身份回复这条留言…';replyInput.setAttribute('aria-label','博主回复 #'+m.id);replyInput.maxLength=500;var sendReply=button('发送回复',function(){var text=replyInput.value.trim();if(!text){setStatus('回复不能为空。',true);return}return mutate('guestbook/reply',{body:text,parent_id:m.id},card,function(){})});replyBox.appendChild(replyInput);replyBox.appendChild(sendReply);replyBox.onsubmit=function(e){e.preventDefault();return sendReply.onclick()};actions.appendChild(button('回复',function(){replyBox.hidden=!replyBox.hidden;if(!replyBox.hidden)replyInput.focus()}));actions.appendChild(button('删除'+(m.parent_id?'回复':'留言'),function(){var text=m.parent_id?'永久删除回复 #'+m.id+' 及其点赞？':'永久删除主留言 #'+m.id+'、全部回复及相关点赞？';if(confirm(text+'此操作无法撤销。'))return mutate('guestbook/delete',{id:m.id},card,function(){})},'danger'));card.appendChild(actions);card.appendChild(replyBox);list.appendChild(card)})}drawMessages()}
-function draw(){if(current==='overview')overview();else if(current==='traffic')traffic();else if(current==='links')links();else guestbook()}
-document.getElementById('login-form').onsubmit=async function(e){e.preventDefault();token=tokenInput.value.trim();if(!token){document.getElementById('login-error').textContent='请输入后台口令。';return}var b=document.getElementById('sign-in');b.disabled=true;document.getElementById('login-error').textContent='正在验证…';var id=++generation;try{await api('overview');if(id!==generation)return;store();tokenInput.value='';login.hidden=true;shell.hidden=false;await render()}catch(e){if(id===generation){document.getElementById('login-error').textContent=e.message;token=''}}finally{b.disabled=false}};
-document.getElementById('reload').onclick=render;document.getElementById('logout').onclick=function(){showLogin()};
-if(token){login.hidden=true;shell.hidden=false;render()}else showLogin();
+function authEvents() {
+	var sectionEl = section('留言板账号活动');
+	var tools = el('div', 'tools audit-tools');
+	var list = el('div');
+	var page = data['auth-events'];
+	var events = page.events;
+	var before = page.nextBefore;
+	var viewId = generation;
+	var requestId = 0;
+	var pending = false;
+	var providers = {password:'账号密码', github:'GitHub', qq:'QQ'};
+	var reasons = {
+		account_exists:'用户名或邮箱已注册', invalid_credentials:'账号或密码错误',
+		invalid_email:'邮箱不符合要求', invalid_username:'用户名不符合要求',
+		invalid_password:'密码不符合要求', invalid_body:'请求格式有误',
+		oauth_cancelled:'访客取消授权', oauth_code_missing:'授权未完成', oauth_failed:'第三方认证失败'
+	};
+	var action = filter('操作', [['','全部操作'],['register','注册'],['login','登录']]);
+	var outcome = filter('结果', [['','全部结果'],['success','成功'],['failed','失败']]);
+	var more = button('加载更多', function() { return load(true) });
+	sectionEl.appendChild(tools);
+	sectionEl.appendChild(list);
+	sectionEl.appendChild(more);
+	drawEvents();
+
+	function filter(title, options) {
+		var label = el('label', 'audit-filter', title);
+		var select = el('select');
+		options.forEach(function(option) {
+			var item = el('option', null, option[1]);
+			item.value = option[0];
+			select.appendChild(item);
+		});
+		select.onchange = function() { return load(false) };
+		label.appendChild(select);
+		tools.appendChild(label);
+		return select;
+	}
+
+	function drawEvents() {
+		clear(list);
+		if (!events.length) {
+			list.appendChild(note(action.value || outcome.value ? '没有符合筛选条件的记录。' : '还没有登录或注册记录。', 'empty'));
+		} else {
+			list.appendChild(table(['账号','时间（UTC）','操作','方式','结果','详情'], events.map(function(event) {
+				return [
+					[event.name, event.email].filter(Boolean).join(' · ') || '—',
+					time(event.created_at),
+					event.action === 'register' ? '注册' : '登录',
+					providers[event.provider] || '—',
+					event.outcome === 'success' ? '成功' : '失败',
+					event.reason ? reasons[event.reason] || '操作未完成' : '—'
+				];
+			})));
+		}
+		more.hidden = before === null;
+	}
+
+	async function load(append) {
+		if (append && (pending || before === null)) return;
+		var id = ++requestId;
+		pending = true;
+		more.disabled = true;
+		list.setAttribute('aria-busy', 'true');
+		setStatus('正在加载记录…');
+		var query = [];
+		if (action.value) query.push('action=' + encodeURIComponent(action.value));
+		if (outcome.value) query.push('outcome=' + encodeURIComponent(outcome.value));
+		if (append) query.push('before=' + before);
+		try {
+			var next = await api('auth-events' + (query.length ? '?' + query.join('&') : ''));
+			if (id !== requestId || viewId !== generation) return;
+			events = append ? events.concat(next.events) : next.events;
+			before = next.nextBefore;
+			drawEvents();
+			setStatus('已加载 ' + number(events.length) + ' 条记录');
+		} catch (error) {
+			if (id !== requestId || viewId !== generation) return;
+			if (!append) {
+				clear(list);
+				list.appendChild(note('暂时无法加载记录。', 'empty'));
+				list.appendChild(button('重新加载', function() { return load(false) }));
+				more.hidden = true;
+			}
+			setStatus(error.message, true);
+		} finally {
+			if (id === requestId) {
+				pending = false;
+				more.disabled = false;
+				list.setAttribute('aria-busy', 'false');
+			}
+		}
+	}
+}
+function draw(){if(current==='overview')overview();else if(current==='traffic')traffic();else if(current==='links')links();else if(current==='auth-events')authEvents();else guestbook()}
+document.getElementById('login-form').onsubmit=async function(e){e.preventDefault();token=tokenInput.value.trim();if(!token){document.getElementById('login-error').textContent='请输入后台口令。';return}var b=document.getElementById('sign-in');b.disabled=true;document.getElementById('login-error').textContent='正在验证…';var id=++generation;try{await api('guestbook/session',{method:'POST'});if(id!==generation)return;store();tokenInput.value='';login.hidden=true;shell.hidden=false;await render()}catch(e){if(id===generation){document.getElementById('login-error').textContent=e.message;token=''}}finally{b.disabled=false}};
+document.getElementById('reload').onclick=render;
+document.getElementById('logout').onclick=async function(){var b=document.getElementById('logout');b.disabled=true;try{await ownerSession;if(token)await api('guestbook/session',{method:'DELETE'});showLogin()}catch(e){if(token)setStatus('退出失败：'+e.message,true)}finally{b.disabled=false}};
+if(token){ownerSession=api('guestbook/session',{method:'POST'}).catch(function(){});login.hidden=true;shell.hidden=false;render()}else showLogin();
 `
 
 export const ADMIN_HTML = `<!doctype html>
@@ -52,6 +147,13 @@ export const ADMIN_HTML = `<!doctype html>
 	.chart-card{box-shadow:0 2px 6px #202b3803}.chart-card .section-head{flex-wrap:wrap;align-items:center}.chart-card h2{letter-spacing:-.3px}.chart-controls{display:flex;align-items:center;gap:10px;margin-left:auto}.chart-controls select{font-size:12px;padding:6px 9px;border-radius:8px}.chart-views{display:flex;padding:3px;border:1px solid var(--line);border-radius:9px;background:#f7f8f8;gap:2px}.chart-views button{font-size:12px;border:0;background:transparent;padding:4px 10px;border-radius:6px;color:var(--muted)}.chart-views button[aria-pressed=true]{color:var(--ink);background:white;box-shadow:0 1px 3px #202b3814}.chart-intro p{margin:4px 0 20px}.trend{position:relative;width:100%;min-width:0}.trend svg{display:block;width:100%;height:260px;overflow:visible}.trend rect[tabindex]{cursor:crosshair;outline:none}.trend rect[tabindex]:focus-visible{stroke:var(--accent);stroke-width:1;stroke-dasharray:3 3}.chart-tip{position:absolute;z-index:2;pointer-events:none;width:max-content;max-width:calc(100% - 16px);padding:10px 12px;background:#fffffff5;border:1px solid var(--line);border-radius:9px;font-size:12px;box-shadow:0 4px 16px #202b3812;backdrop-filter:blur(8px)}.chart-tip-date{font-weight:600;margin-bottom:7px}.chart-tip-row{display:flex;align-items:center;gap:8px;color:var(--muted)}.chart-tip-row strong{margin-left:18px;color:var(--ink);font-variant-numeric:tabular-nums;font-family:ui-monospace,monospace}.chart-swatch{width:4px;height:14px;border-radius:2px}.chart-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px;margin-top:12px;font-size:12px}.chart-total{font-weight:600}.chart-footer span,.chart-help{color:var(--muted);font-size:11px}.chart-help{margin:6px 0 0}@media(max-width:640px){.chart-controls{margin-left:0;width:100%;justify-content:space-between}.chart-card .section-head{gap:10px}.chart-intro p{margin-top:10px}.chart-card .quiet{margin-left:auto}.chart-footer{align-items:flex-start;flex-direction:column}.chart-help{line-height:1.8}}
 :root{color-scheme:light;--ink:#202b38;--muted:#738091;--line:#e5e9ee;--accent:#286451}*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:var(--ink);font:14px/1.65 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}button,input,select,textarea{font:inherit}button,input,select,textarea{border:1px solid #d7dee5;border-radius:7px;background:white;color:var(--ink);padding:8px 12px;max-width:100%}button{cursor:pointer}button:hover{background:#f1f5f3;border-color:#8aa89c}button:disabled{opacity:.5;cursor:wait}:focus-visible{outline:3px solid #a2c6b8;outline-offset:3px}a{color:var(--accent);text-decoration:none;overflow-wrap:anywhere}a:hover{text-decoration:underline}[hidden]{display:none!important}h1,h2,p{margin:0}h1{font-size:25px;letter-spacing:-.5px}h2{font-size:16px;font-weight:650}p{margin:8px 0}.muted{color:var(--muted);font-size:12px}.error{color:#aa3535;font-size:13px}.login{min-height:100vh;display:grid;place-items:center;padding:24px}.login-card{background:white;border:1px solid var(--line);border-radius:16px;padding:36px;width:min(420px,100%);box-shadow:0 12px 40px #23342808}.eyebrow{color:var(--accent);font-size:11px;letter-spacing:2px;font-weight:700;margin-bottom:12px}.login-card label{display:block;margin-top:24px}.login-card input{width:100%;margin:8px 0 16px}.primary{background:var(--accent);color:white;border-color:var(--accent);width:100%}.primary:hover{background:#205341}.sidebar{position:fixed;inset:0 auto 0 0;width:214px;padding:32px 20px;background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column}.brand{font-size:20px;font-weight:750;letter-spacing:-.5px}.sidebar nav{display:grid;gap:7px;margin-top:36px}.sidebar nav button{text-align:left;border-color:transparent;background:transparent;padding:11px 14px}.sidebar nav button[aria-current=page]{background:#eaf2ee;color:var(--accent);font-weight:650}.sidebar-footer{margin-top:auto;display:grid;gap:12px}.workspace{margin-left:214px;padding:36px 42px 64px;max-width:1480px}.page-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}.page-head p{margin:4px 0 0}.head-actions{text-align:right;flex-shrink:0}#status{display:block;margin-top:7px;max-width:340px}.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:12px}.metric,.box{background:#fff;border:1px solid var(--line);border-radius:12px}.metric{padding:22px}.metric strong{display:block;font-size:30px;font-weight:650;margin-top:8px;font-variant-numeric:tabular-nums}.box{padding:24px;margin-top:20px;min-width:0}.section-head,.record-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.quiet{border:none;color:var(--accent);font-size:12px}.chart{height:148px;display:flex;align-items:flex-end;gap:5px;border-bottom:1px solid var(--line);margin-top:16px}.col{flex:1;min-width:0}.bar{background:#83ae9c;border-radius:3px 3px 0 0;max-width:24px;margin:auto}.axis{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:7px}.table-wrap{overflow-x:auto;margin-top:16px}table{width:100%;border-collapse:collapse;font-size:13px}th{color:var(--muted);font-size:12px;font-weight:500;background:#fafbfc}th,td{text-align:left;border-bottom:1px solid var(--line);padding:12px;vertical-align:top}td:first-child{overflow-wrap:anywhere;min-width:130px}td:not(:first-child){white-space:nowrap;font-variant-numeric:tabular-nums}.tools{display:flex;gap:12px;margin:20px 0;align-items:end}.search-label{flex:1;font-size:12px;color:var(--muted)}.search-label input{display:block;width:100%;margin-top:6px}.record{border-top:1px solid var(--line);padding:20px 0}.record-head a,.record-head>span:first-child{font-weight:650;font-size:16px;min-width:0;overflow-wrap:anywhere}.tag{border-radius:5px;padding:3px 8px;font-size:11px;white-space:nowrap;background:#fff2dc;color:#946119}.tag.approved{background:#eaf3ee;color:#36735a}.tag.rejected{background:#f8ecec;color:#aa5353}.body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.reply-box{display:grid;gap:8px;margin-top:10px}.reply-box textarea{width:100%;min-height:72px;resize:vertical}.danger{color:#a94e4e;border-color:#ead6d6;font-size:12px}.empty{padding:28px 0;color:var(--muted)}.summary{padding:14px 0;border-top:1px solid var(--line);margin-top:12px}.summary .body{max-height:110px;overflow:auto}
 @media(max-width:1000px){.workspace{padding:28px 24px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.sidebar{position:static;width:auto;padding:18px 16px;border-right:0;border-bottom:1px solid var(--line)}.sidebar nav{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:16px;gap:2px}.sidebar nav button{padding:9px 2px;text-align:center;font-size:12px}.sidebar-footer{position:absolute;right:16px;top:18px;display:block}.sidebar-footer .muted{display:none}.sidebar-footer a{margin-right:12px;font-size:12px}.sidebar-footer button{font-size:12px;padding:3px 8px}.workspace{margin:0;padding:24px 16px 48px}.page-head{align-items:flex-start}h1{font-size:22px}.box{padding:18px}.metric{padding:16px}.metric strong{font-size:26px}.cards{gap:10px}.head-actions{max-width:150px}#status{font-size:11px}.tools{flex-wrap:wrap}.search-label{flex-basis:100%}.chart{gap:3px}}
+	.audit-tools { margin-bottom: 4px; }
+	.audit-filter { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+	.audit-filter select { min-width: 104px; }
+	.audit-tools ~ button { margin-top: 16px; }
+	@media (max-width: 640px) {
+		.sidebar nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+	}
 </style></head><body>
 <div id="login" class="login"><form id="login-form" class="login-card"><div class="eyebrow">HYDBLOG / CONSOLE</div><h1>欢迎回来</h1><p class="muted">查看站点浏览情况，处理友链申请和留言。</p><label for="token">后台口令</label><input id="token" type="password" autocomplete="current-password" required><button id="sign-in" class="primary" type="submit">登录后台</button><p id="login-error" class="error" role="alert" aria-live="polite"></p><p class="muted">仅限站点管理员 · 请勿在公共设备保存口令</p></form></div>
 <div id="shell" hidden><aside class="sidebar"><div class="brand">hydblog<span class="muted"> / 后台</span></div><nav id="tabs" aria-label="后台导航"></nav><div class="sidebar-footer"><span class="muted">站点管理工作台</span><a href="/" target="_blank" rel="noopener">查看站点 ↗</a><button id="logout">退出登录</button></div></aside><main class="workspace"><header class="page-head"><div><div class="eyebrow">SITE MANAGEMENT</div><h1 id="title">站点概况</h1><p class="muted">浏览、连接与交流，一目了然。</p></div><div class="head-actions"><button id="reload">刷新数据</button><span id="status" role="status" aria-live="polite"></span></div></header><div id="panel"></div></main></div>

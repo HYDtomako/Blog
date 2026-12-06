@@ -2,6 +2,7 @@
 
 import type { GuestbookErrorCode } from '../scripts/guestbook';
 import type { LinksErrorCode } from '../scripts/links-sonar';
+import type { GuestbookAuthCopy } from '../scripts/guestbook-auth';
 
 export type UiCopy = {
 	nav: {
@@ -209,7 +210,9 @@ export type UiCopy = {
 		totalViews: string;
 		viewsLabel: string;
 		likeAction: string;
+		likedLabel: string;
 		unlikeAction: string;
+		likeFailed: string;
 		failed: string;
 	};
 	/**
@@ -223,6 +226,10 @@ export type UiCopy = {
 		summary: string;
 		placeholder: string;
 		send: string;
+		sendAsOwner: string;
+		ownerHint: string;
+		listHeading: string;
+		auth: GuestbookAuthCopy;
 		sending: string;
 		justNow: string;
 		hint: string;

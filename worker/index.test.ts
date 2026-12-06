@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { deriveAnonymousActor } from './actor.ts'
 import type { D1Database, Env, RateLimiter } from './env.ts'
+import { startAccountSession } from './guestbook-accounts.ts'
 import { MAX_MESSAGE_BYTES } from './guestbook-service.ts'
 import worker from './index.ts'
 import { createStatsDatabase } from './test/d1-sqlite.ts'
@@ -12,6 +13,8 @@ const HEALTH_URL = 'https://hydblog.xyz/api/stats/health'
 const GUESTBOOK_URL = 'https://hydblog.xyz/api/guestbook'
 const GUESTBOOK_LIKE_URL = 'https://hydblog.xyz/api/guestbook/like'
 const GUESTBOOK_REMOVE_URL = 'https://hydblog.xyz/api/guestbook/remove'
+const GUESTBOOK_OWNER_URL = 'https://hydblog.xyz/api/guestbook/owner-reply'
+const GUESTBOOK_SESSION_URL = 'https://hydblog.xyz/api/admin/guestbook/session'
 const LINKS_URL = 'https://hydblog.xyz/api/links'
 const SECRET = 'test-actor-secret'
 const VISITOR = '203.0.113.7'
@@ -100,6 +103,7 @@ type GuestbookReplyJson = {
 	id: number
 	body: string
 	handle: string
+	named?: true
 	owner: boolean
 	mine: boolean
 	createdAt: string
@@ -116,6 +120,7 @@ type GuestbookListJson = {
 	messages: GuestbookMessageJson[]
 	nextBefore: number | null
 	total: number
+	canReplyAsOwner?: boolean
 }
 
 function guestbookRequest(
@@ -136,10 +141,24 @@ const postGuestbook = (env: Env, url: string, body: unknown, init?: RequestInit 
 
 const guestbookJson = async (response: Response) => (await response.json()) as GuestbookMessageJson
 
-const readGuestbook = (env: Env, ip = VISITOR) =>
-	worker.fetch(new Request(GUESTBOOK_URL, { headers: { 'cf-connecting-ip': ip } }), env)
+const readGuestbook = (env: Env, ip = VISITOR, cookie = '') =>
+	worker.fetch(new Request(GUESTBOOK_URL, { headers: { 'cf-connecting-ip': ip, cookie } }), env)
 
 const guestbookList = async (response: Response) => (await response.json()) as GuestbookListJson
+
+function responseCookie(response: Response): string {
+	const cookie = response.headers.get('set-cookie')
+	assert.ok(cookie)
+	return cookie.split(';')[0]
+}
+
+async function accountBrowser(env: Env, name = 'Author'): Promise<{ headers: { cookie: string } }> {
+	const id = `account:${crypto.randomUUID()}`
+	await env.STATS_DB.prepare("INSERT INTO guestbook_accounts (id, provider, subject, display_name) VALUES (?1, 'github', ?1, ?2)")
+		.bind(id, name).run()
+	const cookie = await startAccountSession(new Request(GUESTBOOK_URL), env.STATS_DB, id)
+	return { headers: { cookie: cookie.split(';')[0] } }
+}
 
 function linksRequest(
 	body: unknown,
@@ -357,15 +376,36 @@ test('a missing limiter key degrades to no rate limit instead of one shared buck
 	assert.equal(limiterKeys.length, 0)
 })
 
-test('non-POST requests to the page endpoint are rejected with 405', async () => {
+test('the page endpoint only allows GET and POST', async () => {
 	const { env } = createEnv({ secret: SECRET })
-	for (const method of ['GET', 'PUT', 'DELETE', 'OPTIONS', 'HEAD']) {
+	for (const method of ['PUT', 'DELETE', 'OPTIONS', 'HEAD']) {
 		const response = await worker.fetch(new Request(PAGE_URL, { method }), env)
 		assert.equal(response.status, 405, method)
-		assert.equal(response.headers.get('allow'), 'POST')
+		assert.equal(response.headers.get('allow'), 'GET, POST')
 		assert.equal(response.headers.get('cache-control'), 'no-store')
 		assert.equal(((await json(response)).error as { code: string }).code, 'method_not_allowed')
 	}
+})
+
+test('reading page stats preserves counters and reports the current visitor’s like', async () => {
+	const { env } = createEnv({ secret: SECRET })
+	const path = '/notes/example'
+	const snapshot = (page: string, ip = VISITOR) => worker.fetch(new Request(
+		`${PAGE_URL}?path=${encodeURIComponent(page)}`,
+		{ headers: { 'cf-connecting-ip': ip } },
+	), env)
+	await post(env, { path, event: 'view' })
+	await post(env, { path, event: 'like' })
+
+	const read = await snapshot(path + '/')
+	assert.equal(read.status, 200)
+	assert.equal(read.headers.get('cache-control'), 'no-store')
+	assert.deepEqual(await json(read), { path, views: 1, likes: 1, liked: true })
+	assert.deepEqual(await json(await snapshot(path, OTHER_VISITOR)), { path, views: 1, likes: 1, liked: false })
+	assert.deepEqual(await json(await snapshot('/not-yet-viewed')), { path: '/not-yet-viewed', views: 0, likes: 0, liked: false })
+	assert.deepEqual(await json(await worker.fetch(new Request(TOTAL_URL), env)), { views: 1, likes: 1, pages: 1 })
+	assert.deepEqual(await env.STATS_DB.prepare('SELECT views FROM daily_views').first(), { views: 1 })
+	assert.equal((await snapshot('invalid')).status, 400)
 })
 
 test('total aggregates views, likes, and pages', async () => {
@@ -422,7 +462,7 @@ test('every other path falls through to the assets fetcher', async () => {
 test('guestbook routes refuse other methods with 405 and an allow header', async () => {
 	const { env } = createEnv({ secret: SECRET })
 	for (const method of ['GET', 'PUT', 'DELETE', 'OPTIONS', 'HEAD']) {
-		for (const url of [GUESTBOOK_LIKE_URL, GUESTBOOK_REMOVE_URL]) {
+		for (const url of [GUESTBOOK_LIKE_URL, GUESTBOOK_REMOVE_URL, GUESTBOOK_OWNER_URL]) {
 			const response = await worker.fetch(new Request(url, { method }), env)
 			assert.equal(response.status, 405, `${method} ${url}`)
 			assert.equal(response.headers.get('allow'), 'POST')
@@ -470,7 +510,13 @@ test('guestbook bodies over the message byte cap are refused with 413', async ()
 test('the guestbook happy path posts, replies, lists, likes, and removes', async () => {
 	const { env } = createEnv({ secret: SECRET })
 
-	const created = await postGuestbook(env, GUESTBOOK_URL, { body: '  first post  ' })
+	const initial = await readGuestbook(env)
+	assert.match(initial.headers.get('set-cookie') ?? '', /Secure; HttpOnly; SameSite=Strict/)
+	const browser = await accountBrowser(env)
+	const { cookie } = browser.headers
+	const otherBrowser = await accountBrowser(env, 'Visitor')
+	assert.notEqual(browser.headers.cookie, otherBrowser.headers.cookie)
+	const created = await postGuestbook(env, GUESTBOOK_URL, { body: '  first post  ' }, browser)
 	assert.equal(created.status, 201)
 	assert.equal(created.headers.get('cache-control'), 'no-store')
 	const thread = await guestbookJson(created)
@@ -478,6 +524,7 @@ test('the guestbook happy path posts, replies, lists, likes, and removes', async
 		'id',
 		'body',
 		'handle',
+		'named',
 		'owner',
 		'mine',
 		'createdAt',
@@ -493,51 +540,53 @@ test('the guestbook happy path posts, replies, lists, likes, and removes', async
 	assert.equal(thread.liked, false)
 	assert.equal(thread.replyCount, 0)
 	assert.deepEqual(thread.replies, [])
-	assert.match(thread.handle, /^[0-9a-f]{4}$/)
+	assert.equal(thread.handle, 'Author')
 	assert.match(thread.createdAt, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
 	assert.equal(JSON.stringify(thread).includes('actor_id'), false)
 
-	const replied = await postGuestbook(env, GUESTBOOK_URL, { body: 'a reply', parentId: thread.id }, {
-		ip: OTHER_VISITOR,
-	})
+	const replied = await postGuestbook(env, GUESTBOOK_URL, { body: 'a reply', parentId: thread.id }, otherBrowser)
 	assert.equal(replied.status, 201)
 	assert.equal(replied.headers.get('cache-control'), 'no-store')
 	const reply = await guestbookJson(replied)
-	assert.deepEqual(Object.keys(reply), ['id', 'body', 'handle', 'owner', 'mine', 'createdAt', 'likes', 'liked'])
+	assert.deepEqual(Object.keys(reply), ['id', 'body', 'handle', 'named', 'owner', 'mine', 'createdAt', 'likes', 'liked'])
 	assert.equal(reply.owner, false)
 	assert.equal(reply.mine, true)
+	assert.notEqual(thread.id, reply.id)
 
-	const listedResponse = await readGuestbook(env)
+	const listedResponse = await readGuestbook(env, OTHER_VISITOR, cookie)
 	assert.equal(listedResponse.status, 200)
 	assert.equal(listedResponse.headers.get('cache-control'), 'no-store')
 	const listed = await guestbookList(listedResponse)
-	assert.deepEqual(Object.keys(listed), ['messages', 'nextBefore', 'total'])
+	assert.deepEqual(Object.keys(listed), ['messages', 'nextBefore', 'total', 'account'])
 	assert.equal(listed.total, 1)
 	assert.equal(listed.nextBefore, null)
 	assert.equal(listed.messages.length, 1)
 	assert.equal(listed.messages[0].body, 'first post')
 	assert.equal(listed.messages[0].mine, true)
+	assert.equal(listed.messages[0].handle, thread.handle)
 	assert.equal(listed.messages[0].replyCount, 1)
 	assert.equal(listed.messages[0].replies?.[0].body, 'a reply')
 	assert.equal(listed.messages[0].replies?.[0].mine, false)
 
-	const liked = await postGuestbook(env, GUESTBOOK_LIKE_URL, { id: thread.id, liked: true })
+	const liked = await postGuestbook(env, GUESTBOOK_LIKE_URL, { id: thread.id, liked: true }, browser)
 	assert.equal(liked.status, 200)
 	assert.equal(liked.headers.get('cache-control'), 'no-store')
 	assert.deepEqual(await json(liked), { id: thread.id, likes: 1, liked: true })
 
-	const likedAgain = await postGuestbook(env, GUESTBOOK_LIKE_URL, { id: thread.id, liked: true })
+	const likedAgain = await postGuestbook(env, GUESTBOOK_LIKE_URL, { id: thread.id, liked: true }, {
+		...browser, ip: OTHER_VISITOR,
+	})
 	assert.deepEqual(await json(likedAgain), { id: thread.id, likes: 1, liked: true })
 
-	const likedByOther = await postGuestbook(env, GUESTBOOK_LIKE_URL, { id: thread.id, liked: true }, {
-		ip: OTHER_VISITOR,
-	})
+	const likedByOther = await postGuestbook(env, GUESTBOOK_LIKE_URL, { id: thread.id, liked: true }, otherBrowser)
 	assert.deepEqual(await json(likedByOther), { id: thread.id, likes: 2, liked: true })
 
-	const unliked = await postGuestbook(env, GUESTBOOK_LIKE_URL, { id: thread.id, liked: false })
+	const unliked = await postGuestbook(env, GUESTBOOK_LIKE_URL, { id: thread.id, liked: false }, browser)
 	assert.deepEqual(await json(unliked), { id: thread.id, likes: 1, liked: false })
 
-	const removed = await postGuestbook(env, GUESTBOOK_REMOVE_URL, { id: thread.id })
+	const removed = await postGuestbook(env, GUESTBOOK_REMOVE_URL, { id: thread.id }, {
+		...browser, ip: OTHER_VISITOR,
+	})
 	assert.equal(removed.status, 200)
 	assert.equal(removed.headers.get('cache-control'), 'no-store')
 	assert.deepEqual(await json(removed), { id: thread.id, removed: true })
@@ -550,6 +599,69 @@ test('the guestbook happy path posts, replies, lists, likes, and removes', async
 	assert.deepEqual(emptied.messages, [])
 })
 
+test('anonymous visitors can read and like historical messages, with a stable browser identity', async () => {
+	const { env } = createEnv({ secret: SECRET })
+	const oldActor = await deriveAnonymousActor(VISITOR, SECRET)
+	await env.STATS_DB.prepare('INSERT INTO guestbook_messages (actor_id, body) VALUES (?1, ?2)')
+		.bind(oldActor, 'old message').run()
+
+	const cookie = responseCookie(await readGuestbook(env))
+	const browser = { headers: { cookie } }
+	const liked = await postGuestbook(env, GUESTBOOK_LIKE_URL, { id: 1, liked: true }, browser)
+	assert.deepEqual(await json(liked), { id: 1, likes: 1, liked: true })
+	const board = await guestbookList(await readGuestbook(env, OTHER_VISITOR, cookie))
+	assert.equal(board.messages[0].mine, false)
+	assert.equal(board.messages[0].liked, true)
+	assert.equal(board.messages[0].handle, oldActor.slice(0, 4))
+	const other = await guestbookList(await readGuestbook(env))
+	assert.equal(other.messages[0].liked, false)
+	const refused = await postGuestbook(env, GUESTBOOK_URL, { body: 'my message' }, browser)
+	assert.equal(refused.status, 401)
+	assert.equal(await errorCode(refused), 'sign_in_required')
+})
+
+test('a scoped owner session enables front-page replies to the selected entry', async () => {
+	const { env } = createEnv({ secret: SECRET })
+	env.ADMIN_TOKEN = 'test-owner-token'
+	const sessionRequest = (method: string, token: string) => worker.fetch(new Request(GUESTBOOK_SESSION_URL, {
+		method, headers: { authorization: `Bearer ${token}` },
+	}), env)
+	const untrusted = await sessionRequest('POST', 'wrong-token')
+	assert.equal(untrusted.status, 401)
+	assert.equal(untrusted.headers.get('set-cookie'), null)
+	const session = await sessionRequest('POST', env.ADMIN_TOKEN)
+	assert.equal(session.status, 200)
+	const cookie = responseCookie(session)
+	assert.match(session.headers.get('set-cookie') ?? '', /Secure; HttpOnly; SameSite=Strict/)
+	assert.equal(cookie.includes(env.ADMIN_TOKEN), false)
+
+	const thread = await guestbookJson(await postGuestbook(env, GUESTBOOK_URL, { body: 'first post' }, await accountBrowser(env)))
+	const reply = await guestbookJson(await postGuestbook(env, GUESTBOOK_URL, { body: 'visitor reply', parentId: thread.id }, await accountBrowser(env)))
+	const body = { body: 'owner reply', parentId: reply.id }
+	assert.equal((await guestbookList(await readGuestbook(env))).canReplyAsOwner, undefined)
+	assert.equal((await guestbookList(await readGuestbook(env, OTHER_VISITOR, cookie))).canReplyAsOwner, true)
+
+	for (const invalid of ['', cookie.replace(/.$/, (last) => last === '0' ? '1' : '0'), cookie.replace(/=\d+/, '=1000000000')]) {
+		const refused = await postGuestbook(env, GUESTBOOK_OWNER_URL, body, { headers: { cookie: invalid } })
+		assert.equal(refused.status, 401)
+		assert.equal(await errorCode(refused), 'owner_session_required')
+	}
+	const posted = await postGuestbook(env, GUESTBOOK_OWNER_URL, body, { headers: { cookie } })
+	assert.equal(posted.status, 201)
+	assert.deepEqual((await guestbookList(await readGuestbook(env))).messages[0].replies?.map((item) => [item.body, item.owner]), [
+		['visitor reply', false], ['owner reply', true],
+	])
+	const owner = await guestbookJson(posted)
+	assert.equal(owner.handle, '博主')
+	assert.equal(owner.mine, false)
+	const row = await env.STATS_DB.prepare('SELECT parent_id FROM guestbook_messages WHERE id = ?1')
+		.bind(owner.id).first<{ parent_id: number }>()
+	assert.equal(row?.parent_id, reply.id)
+	assert.equal((await sessionRequest('DELETE', env.ADMIN_TOKEN)).headers.get('set-cookie')?.includes('Max-Age=0'), true)
+	env.ADMIN_TOKEN = 'rotated'
+	assert.equal((await postGuestbook(env, GUESTBOOK_OWNER_URL, body, { headers: { cookie } })).status, 401)
+})
+
 test('guestbook reads and writes reject malformed ids and messages', async () => {
 	const { env } = createEnv({ secret: SECRET })
 
@@ -557,7 +669,7 @@ test('guestbook reads and writes reject malformed ids and messages', async () =>
 	assert.equal(tooLong.status, 400)
 	assert.equal(await errorCode(tooLong), 'message_too_long')
 
-	const badParent = await postGuestbook(env, GUESTBOOK_URL, { body: 'hello', parentId: 404 })
+	const badParent = await postGuestbook(env, GUESTBOOK_URL, { body: 'hello', parentId: 404 }, await accountBrowser(env))
 	assert.equal(badParent.status, 400)
 	assert.equal(await errorCode(badParent), 'invalid_parent')
 
@@ -577,7 +689,7 @@ test('guestbook reads and writes reject malformed ids and messages', async () =>
 
 test('guestbook reports a missing message and an unauthorized removal', async () => {
 	const { env } = createEnv({ secret: SECRET })
-	const thread = await guestbookJson(await postGuestbook(env, GUESTBOOK_URL, { body: 'mine' }))
+	const thread = await guestbookJson(await postGuestbook(env, GUESTBOOK_URL, { body: 'mine' }, await accountBrowser(env)))
 
 	const missing = await postGuestbook(env, GUESTBOOK_LIKE_URL, { id: thread.id + 999, liked: true })
 	assert.equal(missing.status, 404)
@@ -612,9 +724,10 @@ test('the guestbook is unavailable without STATS_ACTOR_SECRET', async () => {
 	}
 })
 
-test('the guestbook limiter keys on the visitor pseudonym and returns 429 with retry-after', async () => {
+test('the guestbook limiter uses the network pseudonym across browser identities', async () => {
 	const { env, guestbookLimiterKeys } = createEnv({ secret: SECRET, guestbookLimiter: 'deny' })
-	const response = await postGuestbook(env, GUESTBOOK_URL, { body: 'hello' })
+	const cookie = responseCookie(await readGuestbook(env))
+	const response = await postGuestbook(env, GUESTBOOK_URL, { body: 'hello' }, { headers: { cookie } })
 
 	assert.equal(response.status, 429)
 	assert.equal(response.headers.get('retry-after'), '60')
@@ -622,22 +735,29 @@ test('the guestbook limiter keys on the visitor pseudonym and returns 429 with r
 	assert.equal(await errorCode(response), 'rate_limited')
 	assert.match(guestbookLimiterKeys[0] ?? '', /^[0-9a-f]{64}$/)
 	assert.equal(guestbookLimiterKeys[0]?.includes(VISITOR), false)
+	const freshCookie = responseCookie(await readGuestbook(env))
+	await postGuestbook(env, GUESTBOOK_URL, { body: 'hello' }, { headers: { cookie: freshCookie } })
+	assert.equal(guestbookLimiterKeys[0], guestbookLimiterKeys[1])
 })
 
 test('the guestbook write policy reports rate_limited with the seconds to wait', async () => {
 	const db = createStatsDatabase()
 	const { env } = createEnv({ db, secret: SECRET })
-	const actorId = await deriveAnonymousActor(VISITOR, SECRET)
-	for (let index = 0; index < 3; index += 1) {
+	const browser = await accountBrowser(env)
+	assert.equal((await postGuestbook(env, GUESTBOOK_URL, { body: 'first' }, browser)).status, 201)
+	await db.exec("UPDATE guestbook_messages SET created_at = datetime('now', '-30 seconds')")
+	const actor = await db.prepare('SELECT actor_id FROM guestbook_messages').first<{ actor_id: string }>()
+	assert.ok(actor)
+	for (let index = 0; index < 2; index += 1) {
 		await db
 			.prepare(
 				`INSERT INTO guestbook_messages (body, actor_id, created_at) VALUES (?1, ?2, datetime('now', '-30 seconds'))`,
 			)
-			.bind('seed', actorId)
+			.bind('seed', actor.actor_id)
 			.run()
 	}
 
-	const response = await postGuestbook(env, GUESTBOOK_URL, { body: 'one too many' })
+	const response = await postGuestbook(env, GUESTBOOK_URL, { body: 'one too many' }, browser)
 	assert.equal(response.status, 429)
 	assert.equal(response.headers.get('retry-after'), '60')
 	assert.equal(response.headers.get('cache-control'), 'no-store')

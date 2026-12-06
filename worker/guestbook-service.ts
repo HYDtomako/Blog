@@ -13,6 +13,7 @@ export type GuestbookReply = {
 	id: number
 	body: string
 	handle: string
+	named?: true
 	owner: boolean
 	mine: boolean
 	createdAt: string
@@ -48,6 +49,7 @@ export type GuestbookRow = {
 	body: string
 	actor_id: string
 	is_owner: number
+	display_name?: string | null
 	created_at: string
 }
 
@@ -70,7 +72,7 @@ export const MAX_POSTS_PER_DAY = 30
 
 const HANDLE_LENGTH = 4
 
-/** Public label for a message the blog owner posted from /admin. */
+/** Public label for a verified blog-owner reply. */
 export const OWNER_HANDLE = '博主'
 
 /**
@@ -157,7 +159,7 @@ export function parseListQuery(url: URL): GuestbookListQuery {
 	return { limit, before: before === null || before === '' ? null : parseId(Number(before)) }
 }
 
-/** Public handle a guest is known by: the leading characters of the weekly actor hash. */
+/** Public handle a guest is known by: the leading characters of the actor hash. */
 export function handleOf(actorId: string): string {
 	return actorId.slice(0, HANDLE_LENGTH)
 }
@@ -166,9 +168,9 @@ export function isOwnerFlag(isOwner: number): boolean {
 	return Number(isOwner) === 1
 }
 
-/** Visitors keep a 4-character handle. Owner rows are always 「博主」, never that short id. */
-export function displayHandle(row: Pick<GuestbookRow, 'actor_id' | 'is_owner'>): string {
-	return isOwnerFlag(row.is_owner) ? OWNER_HANDLE : handleOf(row.actor_id)
+/** Show the saved account name, falling back to the four-character handle on old messages. */
+export function displayHandle(row: Pick<GuestbookRow, 'actor_id' | 'is_owner' | 'display_name'>): string {
+	return isOwnerFlag(row.is_owner) ? OWNER_HANDLE : row.display_name ?? handleOf(row.actor_id)
 }
 
 export function replyBody(
@@ -181,6 +183,7 @@ export function replyBody(
 		id: row.id,
 		body: row.body,
 		handle: displayHandle(row),
+		...(row.display_name ? { named: true as const } : {}),
 		owner,
 		// An owner reply is not the visitor's message, so it is never "mine" and cannot be withdrawn.
 		mine: owner ? false : row.actor_id === actorId,

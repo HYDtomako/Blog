@@ -38,8 +38,8 @@ const structuredData = [
   {structuredData.map((value) => (
     <script is:inline type="application/ld+json" set:html={JSON.stringify(value)} />
   ))}
-  <div class="wrap page">
-    <div class="crumbs"><a href={localizedHref(locale, '/')}>{UI.common.home}</a><span class="sep">/</span><span>{guestbook.heading}</span></div>
+  <div class="guestbook-page">
+    <div class="crumbs"><a href={localizedHref(locale, '/')}>{UI.common.home}</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">{guestbook.heading}</span></div>
     <h1 id="guestbook-heading" class="display page-heading">{guestbook.heading}</h1>
     <p class="lede page-lede">{guestbook.lede}</p>
     {guestbookEnabled ? <GuestbookBoard /> : <p class="mono guestbook-offline">{guestbook.unavailable}</p>}
@@ -47,6 +47,20 @@ const structuredData = [
 </StarlightPage>
 
 <style>
+  .guestbook-page {
+    box-sizing: border-box;
+    width: min(100%, 70rem);
+    min-height: 32rem;
+    margin-inline: auto;
+    padding: clamp(32px, 5vw, 64px) clamp(20px, 4vw, 44px) 0;
+  }
+  .guestbook-page .crumbs {
+    margin-bottom: 16px;
+  }
+  .guestbook-page .page-lede {
+    margin-top: 10px;
+    font-size: clamp(15px, 1.7vw, 17px);
+  }
   .guestbook-offline {
     margin: 24px 0 0;
     color: var(--faint);

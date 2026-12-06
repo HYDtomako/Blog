@@ -364,6 +364,20 @@ test('removing a reply also removes an owner reply hanging off it', async () => 
 	assert.equal(page.messages[0].replyCount, 0)
 })
 
+test('the latest replies stay under their thread when only nested replies remain visible', async () => {
+	const db = createStatsDatabase()
+	const thread = await createMessage(db, AUTHOR, 'thread', null)
+	const visitor = await createMessage(db, OTHER, 'visitor reply', thread.id)
+	for (let index = 1; index <= 20; index += 1) {
+		await createOwnerReply(db, visitor.id, `owner reply ${index}`)
+	}
+	const page = await readThread(db, AUTHOR, FIRST_PAGE)
+	assert.equal(page.messages[0].replyCount, 21)
+	assert.equal(page.messages[0].replies.length, 20)
+	assert.equal(page.messages[0].replies[0].body, 'owner reply 1')
+	assert.equal(page.messages[0].replies.at(-1)?.body, 'owner reply 20')
+})
+
 test('owner replies do not consume the visitor write quota', async () => {
 	const db = createStatsDatabase()
 	const thread = await post(db, AUTHOR, 'thread')

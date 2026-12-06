@@ -91,7 +91,7 @@ template with an overlay file `instance.config.mjs` (git-ignored) or the
 | `ask.askUrl` / `mcpUrl` / `healthUrl` | Optional Live Ask endpoints; leave empty for the static-only site                      |
 | `comments.repo` / `repoId` / `category` / `categoryId` | Optional giscus identifiers; all four empty = comments off         |
 | `stats.enabled` / `stats.url`      | Counters on/off; `url` empty means same-origin  |
-| `guestbook.enabled` / `guestbook.url` | Anonymous guestbook on/off; `url` empty means same-origin |
+| `guestbook.enabled` / `guestbook.url` | Guestbook enablement and API address. Sign-in requires a same-origin API, which is the default |
 | `readingProgress.enabled` | Corner water ball on articles, `/projects/`, and `/about/`                                            |
 | `redirects`                        | Old path → new path map; delete the sample entries                                        |
 | `contentRoot`, `publicDir`, `outDir`, `assetSource` | Where content, assets and build output live; keep a vault outside the template if you like |
@@ -235,7 +235,7 @@ Step-by-step notes: [`docs/deploy-static.md`](docs/deploy-static.md).
 | `name`                               | Your Worker name                                             |
 | `d1_databases[0].database_name` / `database_id` | The D1 database you create (`npx wrangler d1 create <name>`, then paste the id) |
 | `routes[0].pattern`                  | Your custom domain, or drop the `routes` block to stay on `*.workers.dev` |
-| `ratelimits[0].namespace_id`         | A namespace id of your own per rate limiter (stats and guestbook)         |
+| `ratelimits[].namespace_id`         | A separate namespace ID for stats, the guestbook, account login, and links |
 
 ```sh
 npx wrangler login
@@ -252,7 +252,15 @@ Counters are optional at runtime: when the API is unreachable the widgets hide t
 rest of the page is unaffected. Likes are stored against a weekly HMAC pseudonym; no IP addresses
 are kept. Set `stats.enabled` to `false` to remove the widgets and their verification.
 
-The guestbook (`/guestbook/`) reuses the same identity and the same D1 database: posting, liking, and retracting all go through `/api/guestbook/*`, and the author hash stays on the server. It needs `npx wrangler secret put STATS_ACTOR_SECRET` (shared with likes); without it every guestbook route answers 503 and the board hides itself. Set `guestbook.enabled` to `false` to remove it.
+Anyone can read and like guestbook messages. Posting and replying require sign-in. Visitors can register with an email, username, and a password of at least eight characters, then sign in with the username or email. The email is a private login identifier and registration needs no mail service. After signing in to `/admin`, the blog owner can reply directly on the public board in the same browser.
+
+The guestbook uses the existing D1 database and `STATS_ACTOR_SECRET`. Apply migrations `0006_guestbook_accounts.sql` and `0007_guestbook_auth_events.sql` before running the updated Worker. For local development, run `npm run db:migrate:local`. The admin console can filter guestbook authentication events by action and outcome. Set the GitHub OAuth app's client ID and secret on the Worker to enable GitHub sign-in below the password form. Set production secrets with `npx wrangler secret put <name>`.
+
+| Sign-in method | Worker variables | Callback |
+| --- | --- | --- |
+| GitHub OAuth App | `GUESTBOOK_GITHUB_CLIENT_ID`, `GUESTBOOK_GITHUB_CLIENT_SECRET` | `https://hydblog.xyz/api/guestbook/auth/github/callback` |
+
+Replace the callback host with your domain on a self-hosted instance. Set `guestbook.enabled` to `false` to remove the board.
 
 ### Nightly contribution, star, and link sync
 

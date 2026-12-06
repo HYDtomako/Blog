@@ -203,6 +203,7 @@ const TEST_LABELS: GuestbookLabels = {
 	empty: 'empty copy',
 	failed: 'failed copy',
 	send: 'Send',
+	sendAsOwner: 'Reply as owner',
 	sending: 'Sending',
 	reply: 'Reply',
 	cancelReply: 'Cancel',
@@ -508,13 +509,9 @@ test('isRetractable allows only fresh messages the visitor owns', () => {
 	assert.equal(isRetractable({ mine: true, createdAt: '' }, now), false);
 });
 
-test('avatar helpers derive monochrome tints from the message id', () => {
-	assert.equal(avatarTint(0), 8);
-	assert.equal(avatarTint(6), 8);
-	assert.equal(avatarTint(7), 16);
-	assert.equal(avatarTint(-1), 16);
-	assert.equal(avatarTint(5), 58);
-	assert.equal(avatarTintStyle(7), 'color-mix(in srgb, var(--ink) 16%, var(--surface))');
+test('avatar helpers derive monochrome tints and initials from the handle', () => {
+	assert.equal(avatarTint('a3f9'), 7);
+	assert.equal(avatarTintStyle('a3f9'), 'color-mix(in srgb, var(--ink) 7%, var(--surface))');
 	assert.equal(avatarInitial('  hello'), 'h');
 	assert.equal(avatarInitial('😀 hi'), '😀');
 	assert.equal(avatarInitial(''), '');
@@ -616,7 +613,7 @@ test('createMessageRow builds plain-text rows with the shipped hooks', () => {
 	);
 
 	assert.equal(rendered.row.getAttribute('data-guestbook-message'), '5');
-	assert.equal(rendered.row.querySelector('.gb-avatar')?.textContent, '<');
+	assert.equal(rendered.row.querySelector('.gb-avatar')?.textContent, 'a');
 	const text = rendered.row.querySelector('.gb-text');
 	assert.equal(text?.textContent, '<b>hi</b>');
 	assert.equal(text?.children.length, 0);
@@ -642,10 +639,13 @@ test('createMessageRow builds plain-text rows with the shipped hooks', () => {
 
 	const fresh = createMessageRow(
 		board.doc,
-		message({ mine: true, createdAt: ago(30), replyCount: 0 }),
+		message({ id: 9, body: 'Another message', mine: true, createdAt: ago(30), replyCount: 0 }),
 		rowContext(),
 	);
-	assert.equal(fresh.row.querySelector('.gb-handle')?.textContent, 'Me');
+	assert.equal(fresh.row.querySelector('.gb-handle')?.textContent, 'Guest a3f9');
+	assert.equal(fresh.row.querySelector('.gb-mine')?.textContent, 'Me');
+	assert.equal(fresh.row.querySelector('.gb-avatar')?.textContent, 'a');
+	assert.equal(pick(fresh.row, '.gb-avatar')?.style.background, pick(rendered.row, '.gb-avatar')?.style.background);
 	assert.notEqual(fresh.row.querySelector('[data-guestbook-retract]'), null);
 	assert.equal(fresh.hint.hidden, true);
 	assert.equal(fresh.replies.getAttribute('aria-label'), null);
@@ -680,7 +680,7 @@ test('owner replies render as 博主 and never as a guest handle', () => {
 test('createMessageRow wires the row callbacks to the actions', () => {
 	const board = buildBoard();
 	const liked: number[] = [];
-	const replied: Array<{ threadId: number; handle: string; mention: boolean }> = [];
+	const replied: Parameters<GuestbookRowContext['onReply']>[0][] = [];
 	const retracted: number[] = [];
 	const rendered = createMessageRow(
 		board.doc,
@@ -702,8 +702,8 @@ test('createMessageRow wires the row callbacks to the actions', () => {
 	assert.deepEqual(liked, [5, 6]);
 	assert.deepEqual(retracted, [5]);
 	assert.deepEqual(replied, [
-		{ threadId: 5, handle: 'a3f9', mention: false },
-		{ threadId: 5, handle: 'b1c2', mention: true },
+		{ threadId: 5, messageId: 5, handle: 'a3f9', mention: false },
+		{ threadId: 5, messageId: 6, handle: 'b1c2', mention: true },
 	]);
 });
 
@@ -862,6 +862,48 @@ test('initGuestbook posts replies against the thread id with a mention', async (
 	board.cancelReply.dispatch('click');
 	assert.equal(board.replyPill.hidden, true);
 	assert.equal(board.replyTarget.textContent, '');
+});
+
+test('initGuestbook targets the selected reply as owner and keeps the draft if the session expires', async () => {
+	const board = buildBoard();
+	let expired = true;
+	const { impl, calls } = fakeFetch((_url, init) => {
+		if (init?.method === 'POST') {
+			return expired
+				? jsonResponse({ error: { code: 'owner_session_required' } }, 401)
+				: jsonResponse(message({ id: 77, body: '@b1c2 thanks', handle: '博主', owner: true }), 201);
+		}
+		return jsonResponse({
+			messages: [message({ id: 5, replyCount: 1, replies: [message({ id: 6, handle: 'b1c2' })] })],
+			canReplyAsOwner: true,
+			nextBefore: null,
+		});
+	});
+	initGuestbook(board.doc, impl);
+	await settling();
+
+	const thread = board.list.children[0];
+	thread.querySelector('.gb-reply-item')?.querySelector('[data-guestbook-reply-action]')?.dispatch('click');
+	assert.equal(board.send.textContent, 'Reply as owner');
+	board.input.value = '@b1c2 thanks';
+	board.input.dispatch('input');
+	board.send.dispatch('click');
+	await settling();
+
+	assert.equal(calls[1].url, '/api/guestbook/owner-reply');
+	assert.equal(calls[1].init?.mode, 'same-origin');
+	assert.deepEqual(postedBody(calls[1]), { body: '@b1c2 thanks', parentId: 6 });
+	assert.equal(board.input.value, '@b1c2 thanks');
+	assert.match(board.status.textContent, /owner session has expired/);
+	assert.equal(board.send.textContent, 'Reply as owner');
+	assert.equal(calls.length, 2);
+
+	expired = false;
+	board.send.dispatch('click');
+	await settling();
+	assert.equal(calls[2].url, '/api/guestbook/owner-reply');
+	assert.equal(thread.querySelector('[data-guestbook-reply="77"]')?.querySelector('.gb-handle')?.textContent, '博主');
+	assert.equal(board.input.value, '');
 });
 
 test('initGuestbook keeps the composer usable after a refusal', async () => {
