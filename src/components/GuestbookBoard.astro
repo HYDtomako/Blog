@@ -4,16 +4,19 @@ import { MAX_MESSAGE_LENGTH } from '../scripts/guestbook';
 import { localeFromPath } from '../lib/locale';
 import { withBase } from '../lib/paths';
 import { getSiteCopy } from '../lib/site-copy';
+import Icon from './Icon.astro';
 
 const locale = localeFromPath(Astro.url.pathname);
 const guestbook = getSiteCopy(locale).ui.guestbook;
 const guestbookBase = import.meta.env.PUBLIC_GUESTBOOK_URL ?? '';
 const endpoint = withBase(`${guestbookBase}/api/guestbook`);
 const panelId = 'guestbook-emoji-panel';
+const auth = guestbook.auth;
 const labels = {
 	empty: guestbook.empty,
 	failed: guestbook.failed,
 	send: guestbook.send,
+	sendAsOwner: guestbook.sendAsOwner,
 	sending: guestbook.sending,
 	reply: guestbook.reply,
 	cancelReply: guestbook.cancelReply,
@@ -45,89 +48,144 @@ const labels = {
 	data-guestbook-labels={JSON.stringify(labels)}
 	aria-labelledby="guestbook-heading"
 >
-	<div class="gb-composer-wrap">
-		<form class="gb-composer" data-guestbook-composer hidden>
-			<label class="visually-hidden" for="guestbook-input">{guestbook.placeholder}</label>
-			<textarea
-				id="guestbook-input"
-				class="gb-input"
-				data-guestbook-input
-				rows="3"
-				maxlength={MAX_MESSAGE_LENGTH}
-				placeholder={guestbook.placeholder}
-				autocomplete="off"
-				spellcheck="false"></textarea>
-			<div class="gb-reply-pill" data-guestbook-reply-pill hidden>
-				<span class="mono gb-reply-target" data-guestbook-reply-target></span>
-				<button class="gb-action" type="button" data-guestbook-cancel-reply>{guestbook.cancelReply}</button>
+	<section class="gb-auth gb-card" data-guestbook-auth data-guestbook-auth-labels={JSON.stringify(auth)} aria-labelledby="guestbook-auth-heading" hidden>
+		<h2 id="guestbook-auth-heading" class="gb-heading">{auth.heading}</h2>
+		<div class="gb-auth-switch">
+			<button type="button" data-guestbook-show-login aria-controls="guestbook-login" aria-pressed="true">{auth.showLogin}</button>
+			<button type="button" data-guestbook-show-register aria-controls="guestbook-register" aria-pressed="false">{auth.showRegister}</button>
+		</div>
+		<form id="guestbook-login" class="gb-auth-form" data-guestbook-login>
+			<div class="gb-field">
+				<label for="guestbook-identifier">{auth.identifier}</label>
+				<input id="guestbook-identifier" name="identifier" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254" />
 			</div>
-			<div class="gb-composer-foot">
-				<span class="mono gb-counter" data-guestbook-counter data-over="false">
-					{guestbook.counter(0, MAX_MESSAGE_LENGTH)}
-				</span>
-				<span class="mono gb-limit" data-guestbook-limit hidden>{guestbook.tooLong}</span>
-				<div class="gb-composer-actions">
-					<button
-						class="icon-btn gb-emoji-toggle"
-						type="button"
-						data-guestbook-emoji-toggle
-						aria-expanded="false"
-						aria-controls={panelId}
-						aria-label={guestbook.emojiToggle}
-						title={guestbook.emojiToggle}
-					>
-						<svg
-							width="20"
-							height="20"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.6"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
+			<div class="gb-field">
+				<label for="guestbook-current-password">{auth.password}</label>
+				<input id="guestbook-current-password" name="password" type="password" autocomplete="current-password" required maxlength="256" />
+			</div>
+			<button class="btn btn-solid gb-auth-submit" type="submit">{auth.login}<Icon name="arrow-right" size={15} /></button>
+		</form>
+		<form id="guestbook-register" class="gb-auth-form" data-guestbook-register hidden>
+			<div class="gb-field">
+				<label for="guestbook-username">{auth.username}</label>
+				<input id="guestbook-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="2" maxlength="30" />
+			</div>
+			<div class="gb-field">
+				<label for="guestbook-email">{auth.email}</label>
+				<input id="guestbook-email" name="email" type="email" autocomplete="email" required maxlength="254" />
+			</div>
+			<div class="gb-field">
+				<label for="guestbook-new-password">{auth.password}</label>
+				<input id="guestbook-new-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="256" aria-describedby="guestbook-password-hint" />
+				<span id="guestbook-password-hint" class="gb-auth-hint">{auth.passwordHint}</span>
+			</div>
+			<button class="btn btn-solid gb-auth-submit" type="submit">{auth.register}<Icon name="arrow-right" size={15} /></button>
+		</form>
+		<p class="gb-auth-status" data-guestbook-auth-status role="status"></p>
+		<div data-guestbook-providers hidden>
+			<p class="gb-provider-separator">{auth.alternative}</p>
+			<a class="btn gb-provider" data-guestbook-provider="github" data-provider-href={`${endpoint}/auth/github?lang=${locale}`} role="link" aria-disabled="true" rel="nofollow"><Icon name="github" size={16} />{auth.github}</a>
+			<p class="gb-auth-hint gb-provider-note" data-guestbook-provider-note hidden>{auth.providersUnavailable}</p>
+		</div>
+	</section>
+	<div class="gb-main">
+		<p class="gb-owner-hint gb-card" data-guestbook-owner-hint hidden><Icon name="message" size={19} />{guestbook.ownerHint}</p>
+		<div class="gb-composer-wrap">
+			<div class="gb-session" data-guestbook-session hidden>
+				<div class="gb-session-user">
+					<span data-guestbook-account-avatar class="gb-session-avatar" aria-hidden="true"></span>
+					<span data-guestbook-account-name class="gb-session-name"></span>
+				</div>
+				<button class="gb-action" type="button" data-guestbook-logout>{auth.logout}</button>
+				<span class="gb-auth-status" data-guestbook-session-status role="status"></span>
+			</div>
+			<form class="gb-composer" data-guestbook-composer hidden>
+				<div class="gb-reply-pill" data-guestbook-reply-pill hidden>
+					<Icon name="return" size={17} />
+					<span class="gb-reply-target" data-guestbook-reply-target></span>
+					<button class="gb-action" type="button" data-guestbook-cancel-reply>{guestbook.cancelReply}</button>
+				</div>
+				<label class="visually-hidden" for="guestbook-input">{guestbook.placeholder}</label>
+				<textarea
+					id="guestbook-input"
+					class="gb-input"
+					data-guestbook-input
+					rows="3"
+					maxlength={MAX_MESSAGE_LENGTH}
+					placeholder={guestbook.placeholder}
+					autocomplete="off"
+					spellcheck="false"></textarea>
+				<div class="gb-composer-foot">
+					<p class="gb-keyboard-hint">{guestbook.hint}</p>
+					<span class="mono gb-counter" data-guestbook-counter data-over="false">
+						{guestbook.counter(0, MAX_MESSAGE_LENGTH)}
+					</span>
+					<span class="mono gb-limit" data-guestbook-limit hidden>{guestbook.tooLong}</span>
+					<div class="gb-composer-actions">
+						<button
+							class="icon-btn gb-emoji-toggle"
+							type="button"
+							data-guestbook-emoji-toggle
+							aria-expanded="false"
+							aria-controls={panelId}
+							aria-label={guestbook.emojiToggle}
+							title={guestbook.emojiToggle}
 						>
-							<circle cx="12" cy="12" r="8.4"></circle>
-							<path d="M8.6 13.8c1 1.5 2.1 2.2 3.4 2.2s2.4-.7 3.4-2.2"></path>
-							<circle cx="9.2" cy="9.6" r="0.9" fill="currentColor" stroke="none"></circle>
-							<circle cx="14.8" cy="9.6" r="0.9" fill="currentColor" stroke="none"></circle>
-						</svg>
-					</button>
-					<button class="btn btn-solid gb-send" type="button" data-guestbook-send aria-disabled="true">
-						{guestbook.send}
-					</button>
+							<svg
+								width="20"
+								height="20"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.6"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<circle cx="12" cy="12" r="8.4"></circle>
+								<path d="M8.6 13.8c1 1.5 2.1 2.2 3.4 2.2s2.4-.7 3.4-2.2"></path>
+								<circle cx="9.2" cy="9.6" r="0.9" fill="currentColor" stroke="none"></circle>
+								<circle cx="14.8" cy="9.6" r="0.9" fill="currentColor" stroke="none"></circle>
+							</svg>
+						</button>
+						<button class="btn btn-solid gb-send" type="button" data-guestbook-send aria-disabled="true">
+							{guestbook.send}
+						</button>
+					</div>
+				</div>
+				<p class="gb-rate" data-guestbook-rate-note hidden></p>
+			</form>
+			<div
+				class="gb-emoji-panel"
+				id={panelId}
+				data-guestbook-emoji-panel
+				role="group"
+				aria-label={guestbook.emojiPanel}
+				hidden
+			>
+				<div class="gb-emoji-grid" data-guestbook-emoji-grid>
+					{EMOJI_ITEMS.map((emoji) => (
+						<button class="gb-emoji" type="button" data-guestbook-emoji>{emoji}</button>
+					))}
 				</div>
 			</div>
-			<p class="mono gb-hint">{guestbook.hint}</p>
-			<p class="mono gb-rate" data-guestbook-rate-note hidden></p>
-		</form>
-		<div
-			class="gb-emoji-panel"
-			id={panelId}
-			data-guestbook-emoji-panel
-			role="group"
-			aria-label={guestbook.emojiPanel}
-			hidden
-		>
-			<div class="gb-emoji-grid" data-guestbook-emoji-grid>
-				{EMOJI_ITEMS.map((emoji) => (
-					<button class="gb-emoji" type="button" data-guestbook-emoji>{emoji}</button>
-				))}
-			</div>
 		</div>
+		<section class="gb-discussion gb-card" aria-labelledby="guestbook-discussion-heading">
+			<header class="gb-discussion-head">
+				<Icon name="message" size={19} />
+				<h2 id="guestbook-discussion-heading" class="gb-heading">{guestbook.listHeading}</h2>
+				<span class="gb-thread-count" data-guestbook-total hidden></span>
+			</header>
+			<p class="gb-status" data-guestbook-status aria-live="polite">{guestbook.loading}</p>
+			<div class="gb-list" data-guestbook-list hidden></div>
+			<div class="gb-more">
+				<button class="btn gb-more-btn" type="button" data-guestbook-more hidden>{guestbook.loadMore}</button>
+			</div>
+			<noscript>
+				<p class="gb-status">{guestbook.noScript}</p>
+			</noscript>
+		</section>
 	</div>
-
-	<p class="mono gb-status" data-guestbook-status aria-live="polite">{guestbook.loading}</p>
-
-	<div class="gb-list" data-guestbook-list hidden></div>
-
-	<div class="gb-more">
-		<button class="btn btn-ghost gb-more-btn" type="button" data-guestbook-more hidden>{guestbook.loadMore}</button>
-	</div>
-
-	<noscript>
-		<p class="mono gb-noscript">{guestbook.noScript}</p>
-	</noscript>
 </section>
 
 <script>
@@ -138,42 +196,273 @@ const labels = {
 
 <style>
 	.gb {
-		margin: 28px 0 0;
+		--gb-radius: 16px;
+		--gb-control-radius: 8px;
+		--gb-pad: clamp(16px, 2.3vw, 24px);
+		--gb-wash: color-mix(in srgb, var(--ink) 4%, var(--surface));
+		--gb-hover: color-mix(in srgb, var(--ink) 8%, var(--surface));
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+		gap: clamp(16px, 2.7vw, 28px);
+		margin-top: clamp(24px, 4vw, 40px);
+	}
+	.gb:has(> .gb-auth:not([hidden])) {
+		grid-template-columns: minmax(0, 1fr) clamp(280px, 32vw, 328px);
+	}
+	.gb [hidden],
+	.gb :global(.gb-reply-hint[hidden]) {
+		display: none;
+	}
+	.gb-card {
+		border: 1px solid var(--line);
+		border-radius: var(--gb-radius);
+		background: var(--surface);
+		box-shadow: 0 1px 3px rgb(0 0 0 / 5%);
+	}
+	.gb-heading {
+		margin: 0;
+		color: var(--ink);
+		font-size: 16px;
+		font-weight: 650;
+		line-height: 1.35;
+	}
+	.gb-main {
+		display: grid;
+		min-width: 0;
+		grid-column: 1;
+		grid-row: 1;
+		gap: 16px;
+	}
+
+	.gb-auth {
+		grid-column: 2;
+		grid-row: 1;
+		padding: var(--gb-pad);
+	}
+	.gb-auth-switch {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 3px;
+		margin-top: 16px;
+		padding: 3px;
+		border: 1px solid var(--line-soft);
+		border-radius: var(--gb-control-radius);
+		background: var(--gb-wash);
+	}
+	.gb-auth-switch button {
+		min-width: 0;
+		min-height: 34px;
+		padding: 4px 6px;
+		border: 1px solid transparent;
+		border-radius: 6px;
+		color: var(--muted);
+		font-size: 13px;
+		font-weight: 550;
+		cursor: pointer;
+	}
+	.gb-auth-switch button:hover,
+	.gb-auth-switch button[aria-pressed='true'] {
+		color: var(--ink);
+	}
+	.gb-auth-switch button[aria-pressed='true'] {
+		border-color: var(--line-soft);
+		background: var(--surface);
+		box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+	}
+	.gb-auth-form {
+		display: grid;
+		gap: 14px;
+		margin-top: 18px;
+	}
+	.gb-field {
+		display: grid;
+		min-width: 0;
+		gap: 6px;
+	}
+	.gb-field label {
+		color: var(--ink);
+		font-size: 13px;
+		font-weight: 550;
+		line-height: 1.4;
+	}
+	.gb-field input,
+	.gb-input {
+		width: 100%;
+		min-width: 0;
+		border: 1px solid var(--line);
+		border-radius: var(--gb-control-radius);
+		background: var(--surface);
+		color: var(--ink);
+		font: inherit;
+	}
+	.gb-field input {
+		min-height: 40px;
+		padding: 8px 10px;
+		font-size: 16px;
+		line-height: 1.4;
+	}
+	.gb-field input:focus,
+	.gb-input:focus {
+		border-color: color-mix(in srgb, var(--ink) 55%, var(--line));
+		outline: 3px solid color-mix(in srgb, var(--ink) 12%, transparent);
+		outline-offset: 1px;
+	}
+	.gb-auth-submit,
+	.gb-provider,
+	.gb-send,
+	.gb-more-btn {
+		justify-content: center;
+		min-height: 40px;
+		border-radius: var(--gb-control-radius);
+		font-size: 13px;
+	}
+	.gb-auth-submit {
+		margin-top: 2px;
+		font-weight: 600;
+	}
+	.gb-auth-form button:disabled,
+	.gb-auth-switch button:disabled,
+	.gb-send[aria-disabled='true'],
+	.gb-more-btn[aria-disabled='true'] {
+		opacity: 0.55;
+		cursor: default;
+	}
+	.gb-auth-hint,
+	.gb-keyboard-hint {
+		margin: 0;
+		color: var(--muted);
+		font-size: 12px;
+		line-height: 1.45;
+	}
+	.gb-auth-status {
+		margin: 12px 0 0;
+		padding: 8px 10px;
+		border-radius: var(--gb-control-radius);
+		background: var(--gb-wash);
+		color: var(--ink);
+		font-size: 13px;
+		line-height: 1.5;
+		overflow-wrap: anywhere;
+	}
+	.gb-auth-status:empty {
+		display: none;
+	}
+	.gb-provider-separator {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		margin: 16px 0 11px;
+		color: var(--muted);
+		font-size: 12px;
+	}
+	.gb-provider-separator::before,
+	.gb-provider-separator::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: var(--line);
+	}
+	.gb-provider {
+		width: 100%;
+	}
+	.gb-provider[aria-disabled='true'] {
+		color: var(--muted);
+		opacity: 0.7;
+		pointer-events: none;
+	}
+	.gb-provider-note {
+		margin-top: 7px;
+	}
+	.gb-provider,
+	.gb-more-btn {
+		border-color: var(--line);
+		background: var(--surface);
+		color: var(--ink);
+	}
+	.gb-provider:hover,
+	.gb-more-btn:hover {
+		background: var(--gb-hover);
+	}
+
+	.gb-owner-hint {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 0;
+		padding: 12px var(--gb-pad);
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.gb-owner-hint svg,
+	.gb-discussion-head svg,
+	.gb-reply-pill svg {
+		flex: none;
 	}
 	.gb-composer-wrap {
 		position: relative;
-	}
-	.gb-composer {
-		padding: 16px 16px 12px 20px;
+		min-width: 0;
+		padding: var(--gb-pad);
 		border: 1px solid var(--line);
-		border-radius: var(--r-lg);
-		background: var(--field);
-		box-shadow: var(--shadow);
-		transition:
-			border-color var(--duration-mid) var(--ease-out-quart),
-			box-shadow var(--duration-mid) var(--ease-out-quart);
+		border-radius: var(--gb-radius);
+		background: var(--surface);
+		box-shadow: 0 1px 3px rgb(0 0 0 / 5%);
 	}
-	.gb-composer:hover {
-		border-color: color-mix(in srgb, var(--ink) 35%, var(--line));
+	.gb-composer-wrap:not(:has(.gb-composer:not([hidden]), .gb-session:not([hidden]))) {
+		display: none;
 	}
-	.gb-composer:focus-within {
-		border-color: var(--ink);
-		box-shadow:
-			var(--shadow),
-			0 0 0 3px color-mix(in srgb, var(--ink) 6%, transparent);
+	.gb-session {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-bottom: 14px;
+	}
+	.gb-session-user {
+		display: inline-flex;
+		min-width: 0;
+		align-items: center;
+		gap: 8px;
+	}
+	.gb-session-avatar,
+	.gb :global(.gb-avatar) {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 38px;
+		height: 38px;
+		border-radius: 50%;
+		background: var(--gb-hover);
+		color: var(--ink);
+		font-size: 14px;
+		font-weight: 600;
+		line-height: 1;
+		text-transform: uppercase;
+		user-select: none;
+	}
+	.gb-session-avatar {
+		width: 30px;
+		height: 30px;
+		font-size: 12px;
+	}
+	.gb-session-name {
+		color: var(--ink);
+		font-size: 14px;
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+	.gb-session .gb-auth-status {
+		flex-basis: 100%;
+		margin: 0;
 	}
 	.gb-input {
 		display: block;
-		width: 100%;
-		min-height: calc(1.6em * 3);
-		max-height: calc(1.6em * 8);
-		padding: 0;
-		border: 0;
-		outline: none;
-		background: transparent;
-		color: var(--ink);
-		font: inherit;
-		font-size: 15.5px;
+		min-height: 112px;
+		max-height: calc(1.6em * 8 + 22px);
+		padding: 10px 12px;
+		background: var(--gb-wash);
+		font-size: 16px;
 		line-height: 1.6;
 		resize: none;
 		overflow-y: auto;
@@ -185,143 +474,119 @@ const labels = {
 	.gb-reply-pill {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		margin-top: 10px;
-		padding: 5px 6px 5px 10px;
-		border: 1px solid var(--line-soft);
-		border-radius: var(--r);
+		gap: 8px;
+		margin-bottom: 10px;
+		padding: 4px 5px 4px 9px;
+		border-radius: var(--gb-control-radius);
+		background: var(--gb-wash);
 		color: var(--muted);
-		font-size: 12.5px;
-	}
-	.gb-reply-pill[hidden],
-	.gb-emoji-panel[hidden],
-	.gb-list[hidden],
-	.gb-limit[hidden],
-	.gb-rate[hidden],
-	.gb-more-btn[hidden] {
-		display: none;
+		font-size: 13px;
 	}
 	.gb-reply-target {
+		flex: 1;
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 	.gb-composer-foot {
 		display: flex;
-		align-items: center;
 		flex-wrap: wrap;
-		gap: 10px;
+		align-items: center;
+		gap: 8px 12px;
 		margin-top: 12px;
-		padding-top: 12px;
-		border-top: 1px solid var(--line-soft);
-	}
-	.gb-counter {
-		color: var(--faint);
-		font-size: 12px;
-	}
-	.gb-counter[data-over='true'] {
-		color: var(--ink);
-	}
-	.gb-limit,
-	.gb-rate {
-		color: var(--ink);
-		font-size: 11.5px;
 	}
 	.gb-composer-actions {
 		display: inline-flex;
 		align-items: center;
-		gap: 8px;
+		gap: 7px;
 		margin-left: auto;
 	}
-	.gb-send {
-		min-height: 36px;
-		padding: 0 16px;
-		font-size: 13px;
+	.gb-emoji-toggle {
+		border-radius: var(--gb-control-radius);
 	}
-	.gb-composer .gb-send[aria-disabled='true'] {
-		opacity: 0.45;
-		cursor: default;
+	.gb-counter {
+		color: var(--muted);
+		font-size: 12px;
 	}
-	.gb-hint {
-		margin: 10px 0 0;
-		color: var(--ghost);
-		font-size: 11px;
+	.gb-counter[data-over='true'],
+	.gb-limit,
+	.gb-rate {
+		color: var(--ink);
+		font-size: 12px;
+		font-weight: 600;
 	}
 	.gb-rate {
-		margin: 8px 0 0;
+		margin: 10px 0 0;
 	}
 	.gb-emoji-panel {
 		position: absolute;
 		top: calc(100% + 8px);
-		left: 0;
 		right: 0;
 		z-index: 30;
-		max-height: 320px;
+		width: min(100%, 352px);
+		max-height: min(320px, 50vh);
 		overflow-y: auto;
-		padding: 14px 16px 16px;
+		padding: 12px;
 		border: 1px solid var(--line);
-		border-radius: var(--r-lg);
+		border-radius: var(--gb-radius);
 		background: var(--surface);
 		box-shadow: var(--shadow);
 	}
 	.gb-emoji-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(30px, 1fr));
-		gap: 2px;
+		grid-template-columns: repeat(auto-fit, minmax(31px, 1fr));
+		gap: 3px;
 	}
 	.gb-emoji {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-height: 30px;
-		padding: 0;
-		border: 0;
-		border-radius: var(--r);
-		background: transparent;
+		display: grid;
+		place-items: center;
+		min-height: 32px;
+		border-radius: var(--gb-control-radius);
 		font-size: 17px;
-		line-height: 1;
 		cursor: pointer;
-		transition: background var(--duration-fast) var(--ease-out-quart);
 	}
 	.gb-emoji:hover,
 	.gb-emoji:focus-visible {
-		background: color-mix(in srgb, var(--ink) 8%, transparent);
-		outline: none;
+		background: var(--gb-hover);
+	}
+
+	.gb-discussion-head {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		min-height: 60px;
+		padding: 12px var(--gb-pad);
+		border-bottom: 1px solid var(--line-soft);
+		color: var(--muted);
+	}
+	.gb-thread-count {
+		margin-left: auto;
+		color: var(--muted);
+		font-size: 12px;
+		font-variant-numeric: tabular-nums;
 	}
 	.gb-status {
-		margin: 18px 0 0;
-		color: var(--faint);
-		font-size: 12px;
+		margin: var(--gb-pad);
+		padding: 10px 12px;
+		border-radius: var(--gb-control-radius);
+		background: var(--gb-wash);
+		color: var(--muted);
+		font-size: 13px;
+		overflow-wrap: anywhere;
 	}
-	.gb-list {
-		margin-top: 20px;
+	.gb-status[data-state='empty'] {
+		padding: 22px 12px;
+		text-align: center;
 	}
-	/* Message rows are built by `guestbook.ts`, so they carry no Astro scope class. */
 	.gb :global(.gb-item),
 	.gb :global(.gb-reply-item) {
 		display: flex;
+		align-items: flex-start;
 		gap: 12px;
-		padding: 18px 0;
+		padding: 18px var(--gb-pad);
+	}
+	.gb :global(.gb-item + .gb-item),
+	.gb :global(.gb-reply-item + .gb-reply-item) {
 		border-top: 1px solid var(--line-soft);
-	}
-	.gb :global(.gb-item:first-child) {
-		padding-top: 0;
-		border-top: 0;
-	}
-	.gb :global(.gb-avatar) {
-		display: flex;
-		flex: none;
-		align-items: center;
-		justify-content: center;
-		width: 34px;
-		height: 34px;
-		border-radius: var(--r);
-		color: var(--muted);
-		font-size: 15px;
-		line-height: 1;
-		user-select: none;
 	}
 	.gb :global(.gb-body) {
 		flex: 1;
@@ -329,29 +594,37 @@ const labels = {
 	}
 	.gb :global(.gb-meta) {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		flex-wrap: wrap;
-		gap: 4px 10px;
+		gap: 3px 9px;
+		min-height: 24px;
 	}
 	.gb :global(.gb-handle) {
 		color: var(--ink);
-		font-size: 13.5px;
+		font-size: 14px;
+		font-weight: 620;
+		overflow-wrap: anywhere;
 	}
-	.gb :global(.gb-owner .gb-handle) {
-		letter-spacing: 0.08em;
-	}
-	.gb :global(.gb-owner .gb-avatar) {
-		box-shadow: inset 0 0 0 1px var(--line);
+	.gb :global(.gb-owner > .gb-body > .gb-meta > .gb-handle),
+	.gb :global(.gb-mine) {
+		padding: 1px 7px;
+		border-radius: 5px;
+		background: var(--gb-hover);
+		color: var(--ink);
+		font-size: 11.5px;
+		font-weight: 600;
+		line-height: 1.6;
 	}
 	.gb :global(.gb-time) {
-		color: var(--faint);
+		color: var(--muted);
 		font-size: 11px;
 	}
 	.gb :global(.gb-text) {
-		margin: 6px 0 0;
-		color: var(--muted);
+		max-width: 68ch;
+		margin: 4px 0 0;
+		color: var(--ink);
 		font-size: 15px;
-		line-height: 1.7;
+		line-height: 1.65;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
@@ -359,73 +632,93 @@ const labels = {
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: 8px;
-		margin-top: 10px;
+		gap: 4px;
+		margin-top: 8px;
+		margin-left: -7px;
 	}
-	.gb :global(.gb-action) {
+	.gb :global(.gb-action),
+	.gb :global(.like-btn) {
 		display: inline-flex;
 		align-items: center;
-		min-height: 26px;
-		padding: 0 9px;
-		border: 1px solid var(--line);
-		border-radius: 100px;
+		min-height: 30px;
+		padding: 2px 7px;
+		border: 1px solid transparent;
+		border-radius: var(--gb-control-radius);
 		background: transparent;
-		color: var(--faint);
+		color: var(--muted);
 		font: inherit;
-		font-size: 12.5px;
+		font-size: 12px;
 		cursor: pointer;
-		transition:
-			color var(--duration-fast) var(--ease-out-quart),
-			border-color var(--duration-fast) var(--ease-out-quart);
+	}
+	.gb :global(.like-btn b) {
+		color: inherit;
 	}
 	.gb :global(.gb-action:hover),
-	.gb :global(.gb-action:focus-visible) {
+	.gb :global(.like-btn:hover),
+	.gb :global(.like-btn[aria-pressed='true']) {
+		border-color: transparent;
+		background: var(--gb-hover);
 		color: var(--ink);
-		border-color: var(--ink);
+	}
+	.gb :global(.gb-action:focus-visible),
+	.gb :global(.like-btn:focus-visible),
+	.gb-auth-switch button:focus-visible {
+		outline: 2px solid var(--ink);
+		outline-offset: 1px;
 	}
 	.gb :global(.gb-reply-hint) {
-		margin: 10px 0 0;
-		color: var(--faint);
-		font-size: 11px;
-	}
-	.gb :global(.gb-replies) {
-		margin-top: 14px;
-		padding-left: 46px;
-	}
-	.gb :global(.gb-reply-item) {
-		padding: 12px 0 0;
-		border-top: 0;
-	}
-	.gb :global(.gb-reply-item:first-child) {
-		padding-top: 0;
-	}
-	.gb :global(.gb-reply-item .gb-avatar) {
-		width: 26px;
-		height: 26px;
-		font-size: 13px;
-	}
-	.gb :global(.gb-reply-hint[hidden]) {
-		display: none;
-	}
-	.gb-more {
-		display: flex;
-		justify-content: center;
-		margin-top: 20px;
-	}
-	.gb-more-btn {
-		min-height: 40px;
-	}
-	.gb-more-btn[aria-disabled='true'] {
-		opacity: 0.5;
-	}
-	.gb-noscript {
-		margin: 16px 0 0;
-		color: var(--faint);
+		margin: 8px 0 0;
+		color: var(--muted);
 		font-size: 12px;
 	}
+	.gb :global(.gb-replies:not(:empty)) {
+		margin-top: 8px;
+		border-top: 1px solid var(--line-soft);
+	}
+	.gb :global(.gb-reply-item) {
+		padding: 12px 0 9px;
+		gap: 9px;
+	}
+	.gb :global(.gb-reply-item:last-child) {
+		padding-bottom: 0;
+	}
+	.gb :global(.gb-reply-item .gb-avatar) {
+		width: 29px;
+		height: 29px;
+		font-size: 12px;
+	}
+	.gb-more:has(.gb-more-btn:not([hidden])) {
+		display: flex;
+		justify-content: center;
+		padding: 14px var(--gb-pad);
+		border-top: 1px solid var(--line-soft);
+	}
+
+	@media (max-width: 800px) {
+		.gb:has(> .gb-auth:not([hidden])) {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.gb-auth,
+		.gb-main {
+			grid-area: auto;
+		}
+	}
 	@media (max-width: 560px) {
-		.gb :global(.gb-replies) {
-			padding-left: 0;
+		.gb-keyboard-hint {
+			display: none;
+		}
+		.gb :global(.gb-item) {
+			gap: 9px;
+		}
+		.gb :global(.gb-item > .gb-avatar) {
+			width: 32px;
+			height: 32px;
+		}
+	}
+	@media (pointer: coarse) {
+		.gb :global(.gb-action),
+		.gb :global(.like-btn) {
+			min-height: 36px;
 		}
 	}
 </style>

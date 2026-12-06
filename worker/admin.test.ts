@@ -97,7 +97,7 @@ test('serves the admin console without a token and without caching', async () =>
 
 test('every admin api route refuses a request without the token', async () => {
 	const env = createEnv()
-	for (const route of ['/api/admin/overview', '/api/admin/pages', '/api/admin/daily', '/api/admin/guestbook', '/api/admin/guestbook/reply', '/api/admin/links']) {
+	for (const route of ['/api/admin/overview', '/api/admin/pages', '/api/admin/daily', '/api/admin/guestbook', '/api/admin/guestbook/reply', '/api/admin/auth-events', '/api/admin/links']) {
 		const missing = await worker.fetch(new Request(BASE + route), env)
 		assert.equal(missing.status, 401, route)
 		assert.equal(missing.headers.get('www-authenticate'), 'Bearer')
@@ -115,6 +115,32 @@ test('admin stays locked when no token is configured at all', async () => {
 	assert.equal((await getAdmin(unset, '/api/admin/overview')).status, 401)
 	const empty = createEnv({ adminToken: '' })
 	assert.equal((await getAdmin(empty, '/api/admin/overview')).status, 401)
+})
+
+test('the auth log pages by id and keeps operation and outcome filters on the next page', async () => {
+	const db = createStatsDatabase()
+	await db.exec(`
+		WITH RECURSIVE numbers(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM numbers WHERE n < 55)
+		INSERT INTO guestbook_auth_events (action, provider, outcome, reason)
+		SELECT 'login', 'password', 'failed', 'invalid_credentials' FROM numbers;
+		INSERT INTO guestbook_accounts (id, provider, subject, display_name, email)
+		VALUES ('account:example', 'password', 'reader', 'Reader', 'reader@example.test');
+	`)
+	const env = createEnv({ db })
+	const path = '/api/admin/auth-events'
+	const filters = '?action=login&outcome=failed'
+	const first = await getAdmin(env, path + filters)
+	assert.equal(first.headers.get('cache-control'), 'no-store')
+	const page = await first.json() as { events: Array<{ id: number }>, nextBefore: number }
+	assert.equal(page.events.length, 50)
+	assert.equal(page.events[0].id, 55)
+	assert.equal(page.nextBefore, 6)
+	const remaining = await (await getAdmin(env, path + filters + '&before=' + page.nextBefore)).json() as typeof page
+	assert.deepEqual(remaining.events.map((event) => event.id), [5, 4, 3, 2, 1])
+	assert.equal(remaining.nextBefore, null)
+	assert.equal((await getAdmin(env, path + '?outcome=bad')).status, 400)
+	assert.equal((await getAdmin(env, path + '?before=0')).status, 400)
+	assert.equal((await postAdmin(env, path, {})).status, 405)
 })
 
 test('the overview aggregates stats and counts every table', async () => {
@@ -374,6 +400,27 @@ function consoleHarness(fetcher: typeof fetch, storageBlocked = false) {
 async function settle() { for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve)) }
 const workerFetcher = (env: Env): typeof fetch => async (url, init) => worker.fetch(new Request(BASE + url, init), env)
 
+test('the console renders auth events and filters them on the server', async () => {
+	const db = createStatsDatabase()
+	await db.exec(`
+		INSERT INTO guestbook_accounts (id, provider, subject, display_name, email)
+		VALUES ('account:example', 'password', 'reader', 'Reader', 'reader@example.test');
+		INSERT INTO guestbook_auth_events (action, provider, outcome, reason)
+		VALUES ('login', 'github', 'failed', 'oauth_cancelled');
+	`)
+	const ui = consoleHarness(workerFetcher(createEnv({ db })))
+	await ui.login()
+	await ui.tab('登录与注册')
+	const panel = ui.node('panel')
+	assert.match(panel.text, /reader@example.test/)
+	assert.match(panel.text, /GitHub.*失败.*访客取消授权/)
+	const resultFilter = panel.querySelectorAll('select')[1]
+	resultFilter.value = 'failed'
+	await resultFilter.onchange!()
+	assert.doesNotMatch(panel.text, /reader@example.test/)
+	assert.match(panel.text, /GitHub.*失败/)
+})
+
 test('console script logs in with unavailable storage, navigates and renders empty data', async () => {
 	const ui = consoleHarness(workerFetcher(createEnv()), true)
 	await ui.login(OTHER_TOKEN)
@@ -389,7 +436,7 @@ test('console script logs in with unavailable storage, navigates and renders emp
 	assert.match(ui.node('panel').text, /还没有友链申请/)
 	await ui.tab('留言管理')
 	assert.match(ui.node('panel').text, /还没有留言/)
-	ui.node('logout').onclick!()
+	await ui.node('logout').onclick!()
 	assert.equal(ui.node('login').hidden, false)
 })
 

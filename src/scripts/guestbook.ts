@@ -1,16 +1,22 @@
+import { initGuestbookAuth, type GuestbookIdentity } from './guestbook-auth.ts';
+
 export type GuestbookErrorCode =
 	| 'invalid_message'
+	| 'invalid_parent'
 	| 'message_too_long'
 	| 'rate_limited'
 	| 'not_author'
 	| 'message_not_found'
 	| 'guestbook_unavailable'
+	| 'owner_session_required'
+	| 'sign_in_required'
 	| 'invalid_content_type';
 
 export type GuestbookReply = {
 	id: number;
 	body: string;
 	handle: string;
+	named?: true;
 	owner: boolean;
 	mine: boolean;
 	createdAt: string;
@@ -23,7 +29,7 @@ export type GuestbookMessage = GuestbookReply & {
 	replies: GuestbookReply[];
 };
 
-export type GuestbookThread = {
+export type GuestbookThread = GuestbookIdentity & {
 	messages: GuestbookMessage[];
 	nextBefore: number | null;
 	total: number;
@@ -45,6 +51,7 @@ export type GuestbookLabels = {
 	empty: string;
 	failed: string;
 	send: string;
+	sendAsOwner: string;
 	sending: string;
 	justNow: string;
 	reply: string;
@@ -81,12 +88,14 @@ export type GuestbookRow = {
 	replyRows: Map<number, HTMLElement>;
 };
 
+type ReplyTarget = { threadId: number; messageId: number; handle: string; mention: boolean };
+
 export type GuestbookRowContext = {
 	locale: string;
 	labels: GuestbookLabels;
 	now: Date;
 	onLike: (reply: GuestbookReply, button: HTMLButtonElement) => void;
-	onReply: (target: { threadId: number; handle: string; mention: boolean }) => void;
+	onReply: (target: ReplyTarget) => void;
 	onRetract: (reply: GuestbookReply, row: HTMLElement) => void;
 };
 
@@ -109,6 +118,7 @@ const FALLBACK_LABELS: GuestbookLabels = {
 	empty: 'No messages yet. Be the first.',
 	failed: 'The guestbook could not load.',
 	send: 'Send',
+	sendAsOwner: 'Reply as the blog owner',
 	sending: 'Sending…',
 	justNow: 'Just now',
 	reply: 'Reply',
@@ -130,11 +140,14 @@ const FALLBACK_LABELS: GuestbookLabels = {
 	slowDownInTemplate: 'Slow down a little. Try again in __SECONDS__ seconds.',
 	errors: {
 		invalid_message: 'That message did not look right.',
+		invalid_parent: 'That message is gone. Refresh the page.',
 		message_too_long: 'This message is over the limit.',
 		rate_limited: 'Slow down a little and try again in a moment.',
 		not_author: 'You can only retract your own messages.',
 		message_not_found: 'That message is gone.',
 		guestbook_unavailable: 'The guestbook is temporarily unavailable.',
+		owner_session_required: 'Your owner session has expired. Sign in to the admin console, then return here to send your reply.',
+		sign_in_required: 'Sign in to post a message.',
 		invalid_content_type: 'The request format was rejected.',
 	},
 };
@@ -224,18 +237,19 @@ export function formatRelativeTime(
 	return { text: relativeFormatter(locale).format(value, unit), absolute, datetime, relative: true };
 }
 
-const AVATAR_TINTS = [8, 16, 24, 34, 44, 58] as const;
+const AVATAR_TINTS = [5, 7, 9, 11, 13, 15] as const;
 
-export function avatarTint(id: number) {
-	return AVATAR_TINTS[Math.abs(Math.trunc(id)) % AVATAR_TINTS.length];
+export function avatarTint(handle: string) {
+	const sum = [...handle].reduce((total, character) => total + character.charCodeAt(0), 0);
+	return AVATAR_TINTS[sum % AVATAR_TINTS.length];
 }
 
-export function avatarTintStyle(id: number) {
-	return `color-mix(in srgb, var(--ink) ${avatarTint(id)}%, var(--surface))`;
+export function avatarTintStyle(handle: string) {
+	return `color-mix(in srgb, var(--ink) ${avatarTint(handle)}%, var(--surface))`;
 }
 
-export function avatarInitial(body: string) {
-	return [...body.trim()][0] ?? '';
+export function avatarInitial(handle: string) {
+	return [...handle.trim()][0] ?? '';
 }
 
 export function replyPrefix(handle: string) {
@@ -265,17 +279,12 @@ export function isRetractable(
 	return now.getTime() - created.getTime() < RETRACT_WINDOW_MS;
 }
 
-/** Owner replies are 「博主」 on every locale, never the visitor handle or the "you" label. */
-export function isOwnerReply(message: Pick<GuestbookReply, 'owner' | 'handle'>) {
-	return message.owner === true || message.handle === '博主';
-}
-
 export function messageHandleLabel(
-	message: Pick<GuestbookReply, 'handle' | 'mine' | 'owner'>,
+	message: Pick<GuestbookReply, 'handle' | 'owner' | 'named'>,
 	labels: GuestbookLabels,
 ) {
-	if (isOwnerReply(message)) return labels.owner;
-	if (message.mine) return labels.mine;
+	if (message.owner) return labels.owner;
+	if (message.named) return message.handle;
 	return applyTemplate(labels.guestTemplate, { HANDLE: message.handle });
 }
 
@@ -309,6 +318,7 @@ export function parseReply(value: unknown): GuestbookReply | null {
 		id: data.id,
 		body: data.body,
 		handle: typeof data.handle === 'string' ? data.handle : '',
+		...(data.named === true ? { named: true as const } : {}),
 		owner: data.owner === true,
 		mine: data.mine === true,
 		createdAt: typeof data.createdAt === 'string' ? data.createdAt : '',
@@ -340,10 +350,14 @@ export function parseThread(value: unknown): GuestbookThread | null {
 	const messages = data.messages
 		.map(parseMessage)
 		.filter((item): item is GuestbookMessage => item !== null);
+	const account = data.account as { name?: unknown } | undefined;
 	return {
 		messages,
 		nextBefore: typeof data.nextBefore === 'number' ? data.nextBefore : null,
 		total: typeof data.total === 'number' ? data.total : messages.length,
+		canReplyAsOwner: data.canReplyAsOwner === true,
+		account: typeof account?.name === 'string' ? { name: account.name } : null,
+		providers: Array.isArray(data.providers) ? data.providers.filter((provider) => provider === 'github') : [],
 	};
 }
 
@@ -406,12 +420,15 @@ export async function loadMessages(
 
 export async function postMessage(
 	config: GuestbookConfig,
-	input: { body: string; parentId?: number | null },
+	input: { body: string; parentId?: number | null; asOwner?: boolean },
 	fetchImpl: typeof fetch,
 ): Promise<GuestbookResult<GuestbookMessage>> {
 	const payload: Record<string, unknown> = { body: input.body };
 	if (typeof input.parentId === 'number') payload.parentId = input.parentId;
-	const result = await requestJson(config.endpoint, jsonRequest(payload), fetchImpl);
+	const endpoint = input.asOwner ? `${config.endpoint}/owner-reply` : config.endpoint;
+	const options = jsonRequest(payload);
+	if (input.asOwner) options.mode = 'same-origin';
+	const result = await requestJson(endpoint, options, fetchImpl);
 	if (!result.ok) return result;
 	const message = parseMessage(result.data);
 	if (!message) return { ok: false, failure: GENERIC_FAILURE };
@@ -501,19 +518,20 @@ function createHeartIcon(doc: Document, size = 14) {
 }
 
 function rowClass(base: string, reply: GuestbookReply) {
-	return isOwnerReply(reply) ? `${base} gb-owner` : base;
+	return reply.owner ? `${base} gb-owner` : base;
 }
 
 function createAvatar(doc: Document, reply: GuestbookReply) {
-	const avatar = createNode(doc, 'div', 'gb-avatar', avatarInitial(reply.body));
+	const avatar = createNode(doc, 'div', 'gb-avatar', avatarInitial(reply.handle));
 	avatar.setAttribute('aria-hidden', 'true');
-	avatar.style.background = avatarTintStyle(reply.id);
+	avatar.style.background = avatarTintStyle(reply.handle);
 	return avatar;
 }
 
 function createMeta(doc: Document, reply: GuestbookReply, context: GuestbookRowContext) {
 	const meta = createNode(doc, 'div', 'gb-meta');
 	meta.appendChild(createNode(doc, 'span', 'gb-handle', messageHandleLabel(reply, context.labels)));
+	if (reply.mine && !reply.owner) meta.appendChild(createNode(doc, 'span', 'mono gb-mine', context.labels.mine));
 	const time = formatRelativeTime(reply.createdAt, context.locale, context.now, context.labels.justNow);
 	const timeNode = createNode(doc, 'time', 'mono gb-time', time.text);
 	if (time.datetime) timeNode.setAttribute('datetime', time.datetime);
@@ -554,11 +572,11 @@ function createActions(
 	replyButton.setAttribute('data-guestbook-id', String(reply.id));
 	replyButton.textContent = context.labels.reply;
 	replyButton.addEventListener('click', () =>
-		context.onReply({ threadId, handle: reply.handle, mention }),
+		context.onReply({ threadId, messageId: reply.id, handle: reply.handle, mention }),
 	);
 	actions.appendChild(replyButton);
 
-	if (!isOwnerReply(reply) && isRetractable(reply, context.now)) {
+	if (!reply.owner && isRetractable(reply, context.now)) {
 		const retract = createActionButton(doc, 'gb-action');
 		retract.setAttribute('data-guestbook-retract', String(reply.id));
 		retract.textContent = context.labels.retract;
@@ -641,6 +659,11 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 	const labels = settings.labels;
 
 	const composer = root.querySelector<HTMLElement>('[data-guestbook-composer]');
+	const ownerHint = root.querySelector<HTMLElement>('[data-guestbook-owner-hint]');
+	const auth = initGuestbookAuth(root, settings.endpoint, async () => {
+		await loadFirstPage();
+		if (composer && !composer.hidden) input?.focus();
+	}, fetchImpl);
 	const input = root.querySelector<HTMLTextAreaElement>('[data-guestbook-input]');
 	const list = root.querySelector<HTMLElement>('[data-guestbook-list]');
 	const send = root.querySelector<HTMLButtonElement>('[data-guestbook-send]');
@@ -649,6 +672,7 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 	const counter = root.querySelector<HTMLElement>('[data-guestbook-counter]');
 	const limitNote = root.querySelector<HTMLElement>('[data-guestbook-limit]');
 	const status = root.querySelector<HTMLElement>('[data-guestbook-status]');
+	const threadCount = root.querySelector<HTMLElement>('[data-guestbook-total]');
 	const more = root.querySelector<HTMLButtonElement>('[data-guestbook-more]');
 	const rateNote = root.querySelector<HTMLElement>('[data-guestbook-rate-note]');
 	const replyPill = root.querySelector<HTMLElement>('[data-guestbook-reply-pill]');
@@ -663,11 +687,14 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 	let nextBefore: number | null = null;
 	let loadingMore = false;
 	let sending = false;
-	let currentReply: { threadId: number; handle: string; mention: boolean } | null = null;
+	let identity: GuestbookIdentity = { account: null, providers: [], canReplyAsOwner: false };
+	let currentReply: ReplyTarget | null = null;
+	let totalThreads = 0;
 
-	const setStatus = (text: string) => {
+	const setStatus = (text: string, state: 'empty' | 'notice' = 'notice') => {
 		if (!status) return;
 		status.textContent = text;
+		status.dataset.state = state;
 		status.hidden = false;
 	};
 
@@ -735,14 +762,29 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 			counter.dataset.over = String(over);
 		}
 		if (limitNote) limitNote.hidden = !over;
+		send.textContent = sending ? labels.sending : identity.canReplyAsOwner && currentReply ? labels.sendAsOwner : labels.send;
 		send.setAttribute('aria-disabled', String(!canSend()));
 		autogrow();
+	};
+
+	const refreshIdentity = () => {
+		auth?.update(identity);
+		const ownerCanReply = identity.canReplyAsOwner && currentReply !== null;
+		if (composer) composer.hidden = !!auth && !identity.account && !ownerCanReply;
+		if (ownerHint) ownerHint.hidden = !identity.canReplyAsOwner || identity.account !== null || ownerCanReply;
 	};
 
 	const refreshMore = () => {
 		if (!more) return;
 		more.hidden = nextBefore === null;
 		more.setAttribute('aria-disabled', String(loadingMore));
+	};
+
+	const setThreadCount = (total: number) => {
+		totalThreads = total;
+		if (!threadCount) return;
+		threadCount.textContent = String(total);
+		threadCount.hidden = false;
 	};
 
 	const updateThread = (rendered: GuestbookRow) => {
@@ -757,14 +799,20 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 			: applyTemplate(labels.showingLatestTemplate, { COUNT: message.replies.length });
 	};
 
-	const enterReply = (target: { threadId: number; handle: string; mention: boolean }) => {
+	const enterReply = (target: ReplyTarget) => {
+		if (sending) return;
 		currentReply = target;
 		if (target.mention) input.value = nextReplyBody(target.handle, input.value);
 		if (replyTarget) {
 			replyTarget.textContent = applyTemplate(labels.replyingToTemplate, { HANDLE: target.handle });
 		}
 		if (replyPill) replyPill.hidden = false;
+		refreshIdentity();
 		refreshComposer();
+		if (composer?.hidden && auth) {
+			auth.focus();
+			return;
+		}
 		input.focus();
 		const end = input.value.length;
 		input.selectionStart = end;
@@ -772,10 +820,12 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 	};
 
 	const clearReply = () => {
+		if (sending) return;
 		if (currentReply) input.value = stripReplyPrefix(currentReply.handle, input.value);
 		currentReply = null;
 		if (replyTarget) replyTarget.textContent = '';
 		if (replyPill) replyPill.hidden = true;
+		refreshIdentity();
 		refreshComposer();
 	};
 
@@ -784,6 +834,7 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 		currentReply = null;
 		if (replyTarget) replyTarget.textContent = '';
 		if (replyPill) replyPill.hidden = true;
+		refreshIdentity();
 		refreshComposer();
 	};
 
@@ -825,10 +876,13 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 			return;
 		}
 		nextBefore = result.data.nextBefore;
+		identity = result.data;
 		renderThread(result.data, true);
-		if (composer) composer.hidden = false;
+		refreshComposer();
+		refreshIdentity();
 		list.hidden = false;
-		if (result.data.messages.length === 0) setStatus(labels.empty);
+		setThreadCount(result.data.total);
+		if (result.data.messages.length === 0) setStatus(labels.empty, 'empty');
 		else clearStatus();
 		refreshMore();
 	};
@@ -853,6 +907,7 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 	const appendPosted = (message: GuestbookMessage, parentId: number | null) => {
 		if (parentId === null) {
 			list.prepend(trackRow(createMessageRow(doc, message, rowContext())).row);
+			setThreadCount(totalThreads + 1);
 			return;
 		}
 		const parent = rows.get(parentId);
@@ -872,14 +927,21 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 	const submit = () => {
 		if (send.getAttribute('aria-disabled') === 'true' || !canSend()) return;
 		const body = input.value;
-		const parentId = currentReply?.threadId ?? null;
+		const threadId = currentReply?.threadId ?? null;
+		const ownerTarget = identity.canReplyAsOwner ? currentReply : null;
+		const parentId = ownerTarget?.messageId ?? threadId;
 		sending = true;
-		send.textContent = labels.sending;
+		input.readOnly = true;
 		refreshComposer();
-		void postMessage(settings, { body, parentId }, fetchImpl).then((result) => {
+		void postMessage(settings, { body, parentId, asOwner: ownerTarget !== null }, fetchImpl).then((result) => {
 			sending = false;
-			send.textContent = labels.send;
+			input.readOnly = false;
 			if (!result.ok) {
+				if (result.failure.code === 'sign_in_required') {
+					identity = { ...identity, account: null };
+					refreshIdentity();
+					auth?.focus();
+				}
 				refreshComposer();
 				handleFailure(result.failure);
 				return;
@@ -887,7 +949,7 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 			resetComposer();
 			hideRateNote();
 			clearStatus();
-			appendPosted(result.data, parentId);
+			appendPosted(result.data, threadId);
 		});
 	};
 
@@ -937,6 +999,7 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 			if (rendered) {
 				rows.delete(reply.id);
 				for (const id of rendered.replyRows.keys()) replyOwners.delete(id);
+				setThreadCount(Math.max(0, totalThreads - 1));
 			}
 		});
 	};
@@ -968,7 +1031,7 @@ export function initGuestbook(doc: Document = document, fetchImpl: typeof fetch 
 	};
 
 	const insertEmoji = (emoji: string) => {
-		if (!emoji) return;
+		if (!emoji || sending) return;
 		const start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
 		const end = typeof input.selectionEnd === 'number' ? input.selectionEnd : start;
 		const next = insertAtCaret(input.value, start, end, emoji);

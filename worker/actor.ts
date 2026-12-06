@@ -12,6 +12,10 @@ export async function deriveAnonymousActor(
 	secret: string,
 	now = new Date(),
 ): Promise<string> {
+	return signActorValue(secret, `${isoWeek(now)}:${clientIp}`)
+}
+
+export async function signActorValue(secret: string, value: string): Promise<string> {
 	const encoder = new TextEncoder()
 	const key = await crypto.subtle.importKey(
 		'raw',
@@ -21,7 +25,21 @@ export async function deriveAnonymousActor(
 		['sign'],
 	)
 	const signature = new Uint8Array(
-		await crypto.subtle.sign('HMAC', key, encoder.encode(`${isoWeek(now)}:${clientIp}`)),
+		await crypto.subtle.sign('HMAC', key, encoder.encode(value)),
 	)
 	return Array.from(signature, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** Compares two secrets through their digests so the check does not leak length. */
+export async function sameSecret(a: string, b: string): Promise<boolean> {
+	const encoder = new TextEncoder()
+	const [digestA, digestB] = await Promise.all([
+		crypto.subtle.digest('SHA-256', encoder.encode(a)),
+		crypto.subtle.digest('SHA-256', encoder.encode(b)),
+	])
+	const bytesA = new Uint8Array(digestA)
+	const bytesB = new Uint8Array(digestB)
+	let diff = 0
+	for (let i = 0; i < bytesA.length; i += 1) diff |= bytesA[i] ^ bytesB[i]
+	return diff === 0
 }

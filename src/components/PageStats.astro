@@ -9,35 +9,170 @@ interface Props {
 }
 
 const { path } = Astro.props;
-const UI = getSiteCopy(localeFromPath(Astro.url.pathname)).ui;
+const locale = localeFromPath(Astro.url.pathname);
+const { stats } = getSiteCopy(locale).ui;
 const statsBase = import.meta.env.PUBLIC_STATS_URL ?? '';
 const endpoint = withBase(`${statsBase}/api/stats/page`);
-const labels = JSON.stringify({ like: UI.stats.likeAction, unlike: UI.stats.unlikeAction });
+const labels = JSON.stringify({ like: stats.likeAction, unlike: stats.unlikeAction, likeFailed: stats.likeFailed });
 ---
 
-<span
+<div
 	class="page-stats"
 	hidden
 	data-page-stats
 	data-stats-path={path}
 	data-stats-endpoint={endpoint}
+	data-stats-locale={locale}
 	data-stats-labels={labels}
 >
-	<span class="page-stats-views">{UI.stats.viewsLabel} <b data-stats-views>0</b></span>
+	<div class="page-stats-metric">
+		<span class="page-stats-icon"><Icon name="eye" size={19} /></span>
+		<div class="page-stats-copy">
+			<span class="page-stats-caption">{stats.viewsLabel}</span>
+			<strong class="page-stats-value" data-stats-views>0</strong>
+		</div>
+	</div>
 	<button
-		class="like-btn"
+		class="page-stats-like"
 		type="button"
 		data-stats-like
 		aria-pressed="false"
-		aria-label={UI.stats.likeAction}
-		title={UI.stats.likeAction}
+		aria-label={stats.likeAction}
+		title={stats.likeAction}
 	>
-		<Icon name="heart" size={14} />
-		<b data-stats-likes>0</b>
+		<Icon name="heart" size={18} />
+		<span class="page-stats-like-label">
+			<span class="page-stats-unliked">{stats.likeAction}</span>
+			<span class="page-stats-liked">{stats.likedLabel}</span>
+		</span>
+		<span class="page-stats-like-count" data-stats-likes>0</span>
 	</button>
-</span>
+	<p class="page-stats-feedback" data-stats-feedback aria-live="polite"></p>
+</div>
 
 <script>
 	import { initPageStats } from '../scripts/page-stats';
 	initPageStats();
 </script>
+
+<style>
+	.page-stats {
+		--stats-inset: color-mix(in srgb, var(--ink) 5%, var(--surface));
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px 14px;
+		max-width: var(--read);
+		margin-block-start: clamp(24px, 4vw, 36px);
+		padding: 13px clamp(12px, 2vw, 18px);
+		border: 1px solid var(--line);
+		border-radius: 14px;
+		background: var(--surface);
+		box-shadow: 0 1px 3px rgb(0 0 0 / 4%);
+	}
+	.page-stats[hidden] {
+		display: none;
+	}
+	.page-stats-metric {
+		display: flex;
+		min-width: 0;
+		align-items: center;
+		gap: 11px;
+	}
+	.page-stats-icon {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 39px;
+		height: 39px;
+		border-radius: 10px;
+		background: var(--stats-inset);
+		color: var(--muted);
+	}
+	.page-stats-copy {
+		display: grid;
+		gap: 2px;
+		line-height: 1.15;
+	}
+	.page-stats-caption {
+		color: var(--muted);
+		font-size: 12px;
+		white-space: nowrap;
+	}
+	.page-stats-value {
+		color: var(--ink);
+		font-size: clamp(17px, 2.2vw, 21px);
+		font-weight: 650;
+		font-variant-numeric: tabular-nums;
+		overflow-wrap: anywhere;
+	}
+	.page-stats-like {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 7px;
+		min-height: 44px;
+		margin-inline-start: auto;
+		padding: 7px 11px;
+		border: 1px solid var(--line);
+		border-radius: 9px;
+		background: var(--surface);
+		color: var(--ink);
+		font-family: inherit;
+		font-size: 13px;
+		font-weight: 550;
+		line-height: 1.25;
+		cursor: pointer;
+		transition: background-color var(--duration-fast), border-color var(--duration-fast), color var(--duration-fast);
+	}
+	.page-stats-like :global(svg) {
+		flex: none;
+	}
+	.page-stats-like:hover,
+	.page-stats-like:focus-visible {
+		border-color: color-mix(in srgb, var(--ink) 35%, var(--line));
+		background: var(--stats-inset);
+	}
+	.page-stats-like[aria-pressed='true'] {
+		background: var(--ink);
+		border-color: var(--ink);
+		color: var(--bg);
+	}
+	.page-stats-like[aria-pressed='true'] :global(svg) {
+		fill: currentColor;
+	}
+	.page-stats-like[aria-disabled='true'] {
+		opacity: 0.65;
+		cursor: wait;
+	}
+	.page-stats-like-label {
+		display: grid;
+		white-space: nowrap;
+	}
+	.page-stats-like-label > span {
+		grid-area: 1 / 1;
+		text-align: center;
+	}
+	.page-stats-like[aria-pressed='false'] .page-stats-liked,
+	.page-stats-like[aria-pressed='true'] .page-stats-unliked {
+		visibility: hidden;
+	}
+	.page-stats-like-count {
+		min-width: 1.6em;
+		padding: 3px 5px;
+		border-radius: 5px;
+		background: color-mix(in srgb, currentColor 9%, transparent);
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+	}
+	.page-stats-feedback {
+		flex-basis: 100%;
+		margin: 0;
+		color: var(--muted);
+		font-size: 12px;
+	}
+	.page-stats-feedback:empty {
+		position: absolute;
+	}
+</style>

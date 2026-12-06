@@ -26,16 +26,16 @@ type CountRow = { total: number }
 type ParentCountRow = { parent_id: number, total: number }
 type LikeCountRow = { message_id: number, total: number }
 
-const THREAD_PAGE_SELECT = `SELECT id, body, actor_id, is_owner, created_at FROM guestbook_messages
+const THREAD_PAGE_SELECT = `SELECT id, body, actor_id, is_owner, display_name, created_at FROM guestbook_messages
 WHERE parent_id IS NULL ORDER BY id DESC LIMIT ?1`
-const THREAD_PAGE_BEFORE_SELECT = `SELECT id, body, actor_id, is_owner, created_at FROM guestbook_messages
+const THREAD_PAGE_BEFORE_SELECT = `SELECT id, body, actor_id, is_owner, display_name, created_at FROM guestbook_messages
 WHERE parent_id IS NULL AND id < ?1 ORDER BY id DESC LIMIT ?2`
 const THREAD_TOTAL_SELECT = 'SELECT COUNT(*) AS total FROM guestbook_messages WHERE parent_id IS NULL'
-const MESSAGE_INSERT = `INSERT INTO guestbook_messages (parent_id, body, actor_id, is_owner) VALUES (?1, ?2, ?3, 0)
-RETURNING id, body, actor_id, is_owner, created_at`
+const MESSAGE_INSERT = `INSERT INTO guestbook_messages (parent_id, body, actor_id, is_owner, display_name) VALUES (?1, ?2, ?3, 0, ?4)
+RETURNING id, body, actor_id, is_owner, display_name, created_at`
 const OWNER_INSERT = `INSERT INTO guestbook_messages (parent_id, body, actor_id, is_owner) VALUES (?1, ?2, ?3, 1)
 RETURNING id, body, actor_id, is_owner, created_at`
-const MESSAGE_LATEST_SELECT = `SELECT id, body, actor_id, is_owner, created_at FROM guestbook_messages
+const MESSAGE_LATEST_SELECT = `SELECT id, body, actor_id, is_owner, display_name, created_at FROM guestbook_messages
 WHERE actor_id = ?1 AND parent_id IS ?2 ORDER BY id DESC LIMIT 1`
 const ANY_MESSAGE_SELECT = 'SELECT id FROM guestbook_messages WHERE id = ?1'
 const PARENT_SELECT = 'SELECT id FROM guestbook_messages WHERE id = ?1 AND parent_id IS NULL'
@@ -81,14 +81,14 @@ SELECT thread_id AS parent_id, COUNT(*) AS total FROM tree GROUP BY thread_id`
 
 const REPLY_SELECT = (count: number) =>
 	`WITH RECURSIVE tree AS (
-	SELECT id, parent_id, body, actor_id, is_owner, created_at, parent_id AS thread_id
+	SELECT id, parent_id, body, actor_id, is_owner, display_name, created_at, parent_id AS thread_id
 	FROM guestbook_messages WHERE parent_id IN (${placeholders(count)})
 	UNION ALL
-	SELECT m.id, m.parent_id, m.body, m.actor_id, m.is_owner, m.created_at, tree.thread_id
+	SELECT m.id, m.parent_id, m.body, m.actor_id, m.is_owner, m.display_name, m.created_at, tree.thread_id
 	FROM guestbook_messages m JOIN tree ON m.parent_id = tree.id
 )
-SELECT id, parent_id, body, actor_id, is_owner, created_at, thread_id FROM (
-	SELECT id, parent_id, body, actor_id, is_owner, created_at, thread_id,
+SELECT id, parent_id, body, actor_id, is_owner, display_name, created_at, thread_id FROM (
+	SELECT id, parent_id, body, actor_id, is_owner, display_name, created_at, thread_id,
 		ROW_NUMBER() OVER (PARTITION BY thread_id ORDER BY id DESC) AS position
 	FROM tree
 ) WHERE position <= ? ORDER BY id ASC`
@@ -128,7 +128,7 @@ export async function readThread(
 			liked: liked.has(row.id),
 		})
 		const thread = repliesByThread.get(row.thread_id)
-		if (thread === undefined) repliesByThread.set(row.parent_id, [reply])
+		if (thread === undefined) repliesByThread.set(row.thread_id, [reply])
 		else thread.push(reply)
 	}
 
@@ -150,13 +150,14 @@ export async function createMessage(
 	actorId: string,
 	body: string,
 	parentId: number | null,
+	displayName: string | null = null,
 ): Promise<GuestbookMessage | GuestbookReply> {
 	if (parentId !== null && (await db.prepare(PARENT_SELECT).bind(parentId).first()) === null) {
 		throw new GuestbookProblem('invalid_parent', 'parent message does not exist')
 	}
 	await enforcePostRateLimit(db, actorId)
 
-	const inserted = await db.prepare(MESSAGE_INSERT).bind(parentId, body, actorId).first<GuestbookRow>()
+	const inserted = await db.prepare(MESSAGE_INSERT).bind(parentId, body, actorId, displayName).first<GuestbookRow>()
 	// Not every D1 runtime surfaces RETURNING rows, so a missing row falls back to a read
 	// instead of reporting a message that was never stored.
 	const row = inserted ?? (await db.prepare(MESSAGE_LATEST_SELECT).bind(actorId, parentId).first<GuestbookRow>())

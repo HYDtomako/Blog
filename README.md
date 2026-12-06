@@ -88,7 +88,7 @@ overlay 的字段会覆盖默认值。
 | `ask.askUrl` / `mcpUrl` / `healthUrl` | 可选的 Live Ask 接口；留空就是纯静态站点                                                        |
 | `comments.repo` / `repoId` / `category` / `categoryId` | 可选的 giscus 配置；四项都空 = 关闭评论                                       |
 | `stats.enabled` / `stats.url`        | 统计开关；`url` 留空表示同源接口 |
-| `guestbook.enabled` / `guestbook.url` | 匿名留言板开关；`url` 留空表示同源接口 |
+| `guestbook.enabled` / `guestbook.url` | 留言板开关和 API 地址。账户登录要求页面和 API 同源，默认留空 |
 | `readingProgress.enabled` | 右下角水球阅读进度开关（文章页 / 项目页 / 关于页）                                                                |
 | `redirects`                          | 旧路径到新路径的跳转表，示例条目可以删掉                                                        |
 | `contentRoot`、`publicDir`、`outDir`、`assetSource` | 内容、静态资源、构建产物的位置；也可以把内容仓库放在模板之外                     |
@@ -253,7 +253,7 @@ proofPoints: [已有 2000 位用户在用]
 | `name`                                         | 你的 Worker 名字                                            |
 | `d1_databases[0].database_name` / `database_id` | 你创建的 D1 数据库（`npx wrangler d1 create <名字>`，把 id 填回来） |
 | `routes[0].pattern`                            | 你的自定义域名；不想绑定域名就删掉整个 `routes` 段，用 `*.workers.dev` |
-| `ratelimits[0].namespace_id`                   | 你自己的限流命名空间 id（统计、留言板、友链各一个）                                      |
+| `ratelimits[].namespace_id`                   | 为统计、留言板、账号登录和友链分别设置限流命名空间 ID |
 
 ```sh
 npx wrangler login
@@ -269,7 +269,15 @@ D1 数据库名也出现在 `package.json` 的 `db:migrate` / `db:migrate:local`
 统计是运行时可选的：接口不可用时组件会自己隐藏，页面其余部分不受影响。点赞只按每周轮换的 HMAC 假名去重，
 不保存 IP。把 `stats.enabled` 设为 `false` 就能移除组件和对应的校验。
 
-留言板（`/guestbook/`）复用同一套身份和同一份 D1：发帖、点赞、撤回都走 `/api/guestbook/*`，作者哈希只在服务端参与判断，不会返回给浏览器。它需要 `npx wrangler secret put STATS_ACTOR_SECRET`（与点赞共用），缺少时整个留言板返回 503 并自动隐藏；把 `guestbook.enabled` 设为 `false` 即可关闭。
+留言板（`/guestbook/`）可公开浏览和点赞。留言和回复需要登录。访客可以用邮箱、用户名和至少 8 个字符的密码注册，再用「用户名或邮箱 + 密码」登录。邮箱只用作私有登录标识，当前注册流程无需邮件服务。博主登录 `/admin` 后，可以在同一浏览器打开留言板，以「博主」身份直接回复。
+
+留言板使用现有 D1 和 `STATS_ACTOR_SECRET`。先应用 `0006_guestbook_accounts.sql` 和 `0007_guestbook_auth_events.sql`，本地可用 `npm run db:migrate:local`。后台「登录与注册」可按操作和结果筛选留言板账号活动，记录从启用时开始。将 GitHub OAuth 应用的 Client ID 和 Client Secret 设置到 Worker 后，即可使用表单下方的 GitHub 登录入口。生产环境的 Secret 使用 `npx wrangler secret put <变量名>` 写入。
+
+| 登录方式 | Worker 变量 | 回调地址 |
+| --- | --- | --- |
+| GitHub OAuth App | `GUESTBOOK_GITHUB_CLIENT_ID`、`GUESTBOOK_GITHUB_CLIENT_SECRET` | `https://hydblog.xyz/api/guestbook/auth/github/callback` |
+
+自托管时把回调域名换成自己的站点域名。把 `guestbook.enabled` 设为 `false` 可以关闭留言板。
 
 友链的「发送信号」表单走 `POST /api/links/submit`，同样复用这份身份与 D1（`worker/migrations/0003_links.sql`）：服务端读取提交的站点后写入 `link_submissions`，状态一律是 `pending`，页面只把待接入信号显示给提交者本人。它同样需要 `STATS_ACTOR_SECRET`，缺少时表单返回 503 并显示为不可用。
 
