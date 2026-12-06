@@ -60,7 +60,8 @@ async function start(request: Request, env: Env, url: URL, client: Credentials, 
 }
 
 async function oauthJson(url: string | URL, init: RequestInit = {}): Promise<Record<string, unknown>> {
-	const response = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(8000) })
+	// Older Workers compatibility dates support manual mode. Reject 3xx below without following it.
+	const response = await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(8000) })
 	if (!response.ok) throw new Error('identity provider rejected request')
 	const payload: unknown = await response.json()
 	if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('invalid identity provider response')
