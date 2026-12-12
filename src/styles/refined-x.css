@@ -1086,40 +1086,55 @@ p.index-aside-link + ol.post-list {
   color: var(--ghost);
 }
 .prose table {
-  display: block;
   width: 100%;
-  margin: 28px 0;
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  margin: 26px 0;
+  border-collapse: separate;
   border-spacing: 0;
   color: var(--text);
-  font-size: 16px;
-  line-height: 1.7;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.prose thead th {
+  background: var(--line-soft);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
 }
 .prose th,
 .prose td {
-  padding: 16px 20px;
+  padding: 11px 14px;
   text-align: left;
   vertical-align: top;
 }
-.prose th {
+.prose thead tr:first-child th:first-child {
+  border-top-left-radius: var(--r-lg);
+}
+.prose thead tr:first-child th:last-child {
+  border-top-right-radius: var(--r-lg);
+}
+.prose tbody tr {
+  transition: background-color .15s ease;
+}
+.prose tbody tr:hover {
   background: var(--line-soft);
-  color: var(--ink);
-  font-weight: 600;
-  white-space: nowrap;
 }
 .prose tr + tr td,
 .prose tbody tr:first-child td {
-  border-top: 1px solid var(--line);
-}
-.prose th + th,
-.prose td + td {
-  border-left: 1px solid var(--line-soft);
+  border-top: 1px solid var(--line-soft);
 }
 .prose td:first-child {
-  white-space: nowrap;
   font-weight: 500;
+  word-break: keep-all;
+}
+@media (max-width: 680px) {
+  .prose table {
+    font-size: 13.5px;
+  }
+  .prose th,
+  .prose td {
+    padding: 9px 10px;
+  }
 }
 .prose a {
   color: var(--ink);
@@ -1284,8 +1299,14 @@ p.index-aside-link + ol.post-list {
   top: 88px;
   align-self: start;
   max-height: calc(100vh - 104px);
-  overflow-y: auto;
   padding-left: 4px;
+}
+.article-toc-rail .article-toc-nav {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.article-toc-rail .article-toc-nav::-webkit-scrollbar {
+  display: none;
 }
 .article-toc-label {
   margin: 0 0 14px;
@@ -1302,11 +1323,11 @@ p.index-aside-link + ol.post-list {
   gap: 4px;
 }
 .article-toc-item.is-level-3 .article-toc-link {
-  padding-left: 0.85em;
+  padding-left: 1.75em;
   font-size: 14px;
 }
 .article-toc-item.is-level-4 .article-toc-link {
-  padding-left: 1.7em;
+  padding-left: 3em;
   font-size: 13.5px;
   color: var(--faint);
 }
@@ -1357,7 +1378,8 @@ p.index-aside-link + ol.post-list {
     display: none;
   }
   .article-layout[data-toc] .article-toc-rail {
-    display: block;
+    display: flex;
+    flex-direction: column;
     grid-column: 2;
     grid-row: 1;
   }

@@ -19,6 +19,7 @@ const localeLabels = siteConfig.locales.labels ?? {};
 
 // https://astro.build/config
 export default defineConfig({
+	devToolbar: { enabled: false },
 	site: siteConfig.site,
 	base: astroBaseFromSite(siteConfig.site),
 	trailingSlash: 'ignore',
