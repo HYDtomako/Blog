@@ -1085,6 +1085,14 @@ p.index-aside-link + ol.post-list {
 .prose li::marker {
   color: var(--ghost);
 }
+/* 代码块不显示终端窗口标题栏（三个圆点那条），只保留代码本身 */
+.expressive-code .frame.is-terminal figcaption.header {
+  display: none !important;
+}
+.expressive-code .frame.is-terminal {
+  --ec-frm-frameBoxShdCssVal: none;
+}
+
 .prose table {
   width: 100%;
   margin: 26px 0;
