@@ -1,5 +1,5 @@
 ---
-title: 从一条命令开始：Linux、shell 和内核到底谁在干活
+title: Agent 背后的底层 Linux 知识
 description: 从敲下 claude 开始，弄清终端、Shell 和内核各自做什么，再看 Agent Runtime 如何用标准输入输出通信、如何处理进程超时。
 contentType: article
 pubDate: 2026-12-08T12:00:00+08:00
