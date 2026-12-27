@@ -1,1 +1,8 @@
-[]
+[
+	{
+		"url": "https://blog.clif.top/",
+		"name": "Clif Blog",
+		"description": "记录嵌入式开发、Linux 与自建服务，也写一点生活。",
+		"icon": "https://blog.clif.top/favicon.ico"
+	}
+]
