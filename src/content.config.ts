@@ -141,7 +141,7 @@ const projectSchema = z.object({
 	repository: z.url().optional(),
 	stars: z.number().int().min(0).default(0),
 	tags: z.array(z.string()).default([]),
-	category: z.enum(['project', 'course', 'snippet', 'oss']).default('project'),
+	category: z.enum(['project', 'course', 'snippet', 'oss', 'learning']).default('project'),
 	featured: z.boolean().default(false),
 	sortRank: z.number().int().default(100),
 	image: z.union([z.string().startsWith('/'), z.url()]).optional(),

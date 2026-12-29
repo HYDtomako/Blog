@@ -845,31 +845,6 @@ p.index-aside-link + .list-stage,
 p.index-aside-link + ol.post-list {
   margin-top: 1.75rem;
 }
-.tag-capsule {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  padding: 5px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.45;
-  white-space: nowrap;
-  transition:
-    color var(--duration-fast) var(--ease-out-quart),
-    border-color var(--duration-fast) var(--ease-out-quart),
-    background var(--duration-fast) var(--ease-out-quart);
-}
-.tag-capsule:hover,
-.tag-capsule:focus-visible,
-.tag-capsule[aria-current="page"] {
-  color: var(--ink);
-  border-color: var(--ink);
-  background: var(--bg-sunken);
-}
-
 .btn {
   display: inline-flex;
   align-items: center;

@@ -113,6 +113,7 @@ export type UiCopy = {
 	projects: {
 		ossHeading: string;
 		featuredHeading: string;
+		learningHeading: string;
 		coursesHeading: string;
 		coursesAria: string;
 		courseEmptyAria: string;

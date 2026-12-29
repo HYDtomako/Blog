@@ -27,7 +27,13 @@ const allProjects = (await getCollection('projects'))
 const projects = allProjects.filter(p => p.data.category === 'project' || !p.data.category);
 const courses = allProjects.filter(p => p.data.category === 'course');
 const snippets = allProjects.filter(p => p.data.category === 'snippet');
-const oss = allProjects.filter(p => p.data.category === 'oss');
+const repoSections = [
+  { category: 'oss', heading: UI.projects.ossHeading },
+  { category: 'learning', heading: UI.projects.learningHeading },
+].map(section => ({
+  ...section,
+  entries: allProjects.filter(p => p.data.category === section.category),
+})).filter(section => section.entries.length > 0);
 const featuredProjects = projects.filter(p => p.data.featured);
 const projectIndex = projects.filter(p => !p.data.featured);
 const courseSlots = Array.from({ length: COURSE_CABINET_SIZE }, (_, index) => courses[index] ?? null);
@@ -40,8 +46,8 @@ const statusLabels: Record<string, string> = locale === DEFAULT_LOCALE
   : { active: 'Active', maintained: 'Maintained', archived: 'Archived', planned: 'Planned', unknown: 'Project' };
 
 const eyebrows: Record<string, string> = locale === DEFAULT_LOCALE
-  ? { featured: '精选', oss: '开源', courses: '公开课', archive: '归档' }
-  : { featured: 'Featured', oss: 'Open source', courses: 'Open Courses', archive: 'Archive' };
+  ? { featured: '精选', courses: '公开课', archive: '归档' }
+  : { featured: 'Featured', courses: 'Open Courses', archive: 'Archive' };
 
 const projectsLlmSummary = locale === DEFAULT_LOCALE
   ? `${copy.brand.persona} 公开发布的项目、课程与实验。`
@@ -155,16 +161,15 @@ const structuredData = [
 
     <GitHubActivity />
 
-    {oss.length > 0 && (
-      <section class="projects-index" aria-labelledby="oss-index">
+    {repoSections.map(({ category, heading, entries }) => (
+      <section class="projects-index" aria-labelledby={`${category}-index`}>
         <div class="section-head section-head-large projects-section-head">
           <div>
-            <p class="eyebrow">{eyebrows.oss}</p>
-            <h2 id="oss-index" class="section-title">{UI.projects.ossHeading}</h2>
+            <h2 id={`${category}-index`} class="section-title">{heading}</h2>
           </div>
         </div>
         <div class="repo-grid">
-          {oss.map(({ data }) => {
+          {entries.map(({ data }) => {
             const link = data.url || data.repository || '#';
             const isExternal = link !== '#' && !link.startsWith('/');
             return (
@@ -187,7 +192,7 @@ const structuredData = [
           })}
         </div>
       </section>
-    )}
+    ))}
 
     {courses.length > 0 && (
       <section class="course-gallery" aria-labelledby="course-gallery-title">

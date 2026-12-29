@@ -19,14 +19,14 @@ const UI = getSiteCopy(locale).ui;
 	tags.length > 0 && (
 		<aside class="tag-wall" aria-labelledby="collection-tags-heading">
 			<h2 id="collection-tags-heading" class="tag-wall-title">
-				<Icon name="tag" size={20} />
+				<Icon name="tag" size={18} />
 				<span>{UI.tags.heading}</span>
 			</h2>
 			<ul class="tag-wall-list">
 				{tags.map((tag) => (
 					<li>
 						<a
-							class="tag-capsule"
+							class="tag-chip"
 							href={collectionTagHref(collection, tag.slug, 1, locale)}
 							aria-current={tag.slug === activeSlug ? 'page' : undefined}
 						>
@@ -48,9 +48,9 @@ const UI = getSiteCopy(locale).ui;
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		margin: 0 0 16px;
+		margin: 0 0 14px;
 		font-family: var(--serif);
-		font-size: 1.35rem;
+		font-size: 1.2rem;
 		font-weight: 500;
 		line-height: 1.2;
 		color: var(--ink);
@@ -61,13 +61,33 @@ const UI = getSiteCopy(locale).ui;
 	.tag-wall-list {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 10px 8px;
+		gap: 7px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
-	.tag-wall-list > li {
-		display: contents;
+	.tag-chip {
+		display: block;
+		padding: 3px 8px;
+		border-radius: var(--r);
+		background: var(--bg-sunken);
+		color: var(--muted);
+		font-size: 13px;
+		line-height: 1.4;
+		overflow-wrap: anywhere;
+		transition: color var(--duration-fast) var(--ease-out-quart);
+	}
+	.tag-chip:hover,
+	.tag-chip:focus-visible {
+		color: var(--ink);
+	}
+	.tag-chip:focus-visible {
+		outline: 2px solid var(--ink);
+		outline-offset: 2px;
+	}
+	.tag-chip[aria-current="page"] {
+		background: var(--ink);
+		color: var(--bg);
 	}
 	@media (max-width: 960px) {
 		.tag-wall {

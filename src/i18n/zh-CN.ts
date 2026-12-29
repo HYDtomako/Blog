@@ -111,8 +111,9 @@ export const zhCN: UiCopy = {
 		openDiscussions: '前往 Discussions',
 	},
 	projects: {
-		ossHeading: '开源项目',
+		ossHeading: 'Open Sources',
 		featuredHeading: '精选作品',
+		learningHeading: 'Learning',
 		coursesHeading: '我的公开课',
 		coursesAria: '公开课展柜',
 		courseEmptyAria: '尚未公开的公开课展位',

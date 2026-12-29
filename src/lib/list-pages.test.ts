@@ -226,6 +226,23 @@ test('writing and notes pagination copy exists in Chinese and English', () => {
 	assert.equal(en.tags.writingCount('Agent', 2), 'Tag Agent · 2 articles.');
 });
 
+test('collection tags wrap as compact chips and distinguish the current page and keyboard focus', () => {
+	const tagWall = readFileSync(new URL('../components/CollectionTagWall.astro', import.meta.url), 'utf8');
+	assert.match(tagWall, /class="tag-wall-list"/);
+	assert.match(tagWall, /\.tag-wall-list\s*\{[^}]*flex-wrap:\s*wrap/);
+	assert.match(tagWall, /class="tag-chip"/);
+	assert.match(tagWall, /collectionTagHref\(collection, tag\.slug, 1, locale\)/);
+	assert.match(tagWall, /aria-current=\{tag\.slug === activeSlug \? 'page' : undefined\}/);
+	const chip = tagWall.match(/\.tag-chip\s*\{([^}]*)\}/)?.[1] ?? '';
+	assert.match(chip, /background:\s*var\(--bg-sunken\)/);
+	assert.match(chip, /color:\s*var\(--muted\)/);
+	assert.doesNotMatch(chip, /border:|999px|box-shadow/);
+	assert.match(tagWall, /\.tag-chip:focus-visible\s*\{[^}]*outline:/);
+	const current = tagWall.match(/\.tag-chip\[aria-current="page"\]\s*\{([^}]*)\}/)?.[1] ?? '';
+	assert.match(current, /background:\s*var\(--ink\)/);
+	assert.match(current, /color:\s*var\(--bg\)/);
+});
+
 test('the list template clamps summaries and only renders pagination controls that exist', () => {
 	const cards = readFileSync(new URL('../components/ArticleCards.astro', import.meta.url), 'utf8');
 	const pagination = readFileSync(new URL('../components/WritingPagination.astro', import.meta.url), 'utf8');
@@ -237,12 +254,6 @@ test('the list template clamps summaries and only renders pagination controls th
 	assert.match(cards, /<time datetime=\{date\}/);
 	assert.match(cards, /collectionTagHref\(collection, slug, 1, locale\)/);
 	assert.match(cards, /tags\.length > 0/);
-	const css = readFileSync(new URL('../styles/refined-x.css', import.meta.url), 'utf8');
-	const capsule = css.slice(css.indexOf('.tag-capsule {'), css.indexOf('.tag-capsule {') + 700);
-	assert.match(capsule, /color:\s*var\(--muted\)/);
-	assert.match(capsule, /background:\s*transparent/);
-	assert.match(css, /\.tag-capsule\[aria-current="page"\][\s\S]*?background:\s*var\(--bg-sunken\)/);
-	assert.doesNotMatch(capsule, /color-mix/);
 	assert.match(pagination, /paginationControls\(/);
 	assert.match(pagination, /controls\.showNext/);
 	assert.match(pagination, /controls\.showPrevious/);

@@ -112,8 +112,9 @@ export const en: UiCopy = {
 		openDiscussions: 'Open Discussions',
 	},
 	projects: {
-		ossHeading: 'Open source',
+		ossHeading: 'Open Sources',
 		featuredHeading: 'Featured projects',
+		learningHeading: 'Learning',
 		coursesHeading: 'Courses',
 		coursesAria: 'Course gallery',
 		courseEmptyAria: 'Upcoming course slot',
