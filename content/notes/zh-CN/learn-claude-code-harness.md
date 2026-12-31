@@ -4,6 +4,7 @@ description: 把工具调用、权限、任务状态、异步事件和多 Agent 
 contentType: note
 pubDate: 2026-10-14T12:00:00+08:00
 slug: learn-claude-code-harness
+writingStatus: finished
 tags: [学习笔记, Agent, Claude Code, Harness]
 llmSummary: 基于 learn-claude-code 教学项目的模块笔记扩写（笔记写于 2026 年 6、7 月，2026 年 10 月整理成文）。内容沿最小工具调用循环展开：Agent Loop 的消息协议细节（tool_use_id 关联、单轮多工具调用、停止条件）；工具 schema/handler 分离与 safe_path 内层边界；权限三道闸门、拒绝即反馈；Hook 四事件与首个非 None 短路语义；Todo、Task System、Memory 三种状态对比及各自的校验与生命周期；任务文件持久化、锁内原子领取与依赖解锁；background/cron/team 事件统一在轮次边界作为新用户消息交付；队友状态机、IDLE 先处理消息再领任务、Task→Assignment→CWD 绑定与轮次边界释放；带 request_id 与 work_version 的审批、关机协议；worktree 的 fail-closed 与部分失败处理；MCP 命名与动态工具池、Skill 渐进式披露、Goal Loop 的验收缺口。明确标注哪些是教学实现、哪些尚未完成，文末附项目链接。
 ---

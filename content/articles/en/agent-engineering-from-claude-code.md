@@ -3,6 +3,7 @@ title: "Three Claude Code implementations: an agent engineering notebook"
 description: Reading CoreCoder, Claude Code, and learn-claude-code side by side pulls Agent Loop, tools, context, concurrency, multi-agent, and security boundaries into a single line.
 contentType: article
 slug: agent-engineering-from-claude-code
+writingStatus: finished
 pubDate: 2026-08-23T21:00:00+08:00
 tags: [Agent, Claude Code, source reading, engineering practice]
 llmSummary: Agent engineering notes drawn from three implementations. CoreCoder is a minimal implementation written by hand in Python, Claude Code is the production implementation, and learn-claude-code is the teaching implementation. Coverage spans the Agent Loop's transition condition and interrupt repair, tool definitions and file-editing strategy, context injection and three tiers of compression, the long-lived state of QueryEngine, parallel tools and sub-agents, the Hook and Task extension points, multi-agent collaboration, memory / MCP / background tasks / scheduled tasks, and the security defenses around paths and commands.

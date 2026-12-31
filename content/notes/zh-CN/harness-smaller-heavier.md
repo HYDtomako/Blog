@@ -4,6 +4,7 @@ description: "从「子 agent 自己面对用户」到「主 agent 用 tool 调�
 contentType: note
 pubDate: 2026-10-30T12:00:00+08:00
 slug: harness-smaller-heavier
+writingStatus: finished
 tags: [Agent, 工程实践]
 llmSummary: 结合 Anthropic《When to fold subagents into your main agent loop》与自己搭 personal agent、qqbot 的经验，主张 harness 的重量该放在描述、模型连续性和端到端验收上：同一能力有三种落点（子 agent 直接面对用户 / 主 agent 用 tool 调子 agent / 折成 skill + tool），越折越小但越重；边界应按上下文需不需要其他部分来切，而不是按职责切；子 agent 只保留在上下文膨胀、真并行、工具冲突三种场景，写代码派给后台 coding agent 的「一次性工人」用法不算折叠对象；动手顺序是先建端到端 eval，一次折一个，看哪些任务翻转。
 ---

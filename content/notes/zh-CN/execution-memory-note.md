@@ -4,6 +4,7 @@ description: "Obelisk 把 coding agent 的历史会话索引进一个可查询�
 contentType: note
 pubDate: 2026-12-27T12:00:00+08:00
 slug: execution-memory-note
+writingStatus: finished
 tags: [Agent, memory]
 llmSummary: "先介绍 Obelisk 这个项目：把各家 coding agent 的历史会话统一索引进本地 SQLite，用 FTS5 全文检索，agent 自己写 JS 查原始记录。再讲作者对它的理解（背景、查询方式、记忆层面），引出两个问题——为什么 coding agent 的检索按内容、而 personal agent 想用语义检索——接着讲作者自己的 memory 实践：放在 Notion 的 90 多条，摘要为主、记忆目录进 prefix cache、每周 dreaming、算法 + BM25 检索、评论式 eval。最后是三条推荐阅读。"
 ---

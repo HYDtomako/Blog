@@ -203,6 +203,11 @@ export const zhCN: UiCopy = {
 		published: '发布',
 		updated: '更新',
 		readingMinutes: (n) => `${n} 分钟阅读`,
+		writingStatus: {
+			updating: '更新中',
+			disputed: '存在争议',
+			finished: '已写完',
+		},
 	},
 	stats: {
 		heading: '站点统计',

@@ -4,6 +4,7 @@ description: 一年多写了二十来篇，现在把学习记录收拢到自己�
 contentType: note
 pubDate: 2026-09-24T21:00:00+08:00
 slug: from-csdn
+writingStatus: finished
 tags: [随笔, 写作]
 llmSummary: 对 CSDN 时期内容的总结：前期集中在 Python、Numpy / Pandas 与数据分析、可视化和几个比赛项目，后期转向 Transformer、LLM 与 Agent（工具调用、Agent Loop、MultiAgent、Prompt / Context / Harness、Claude Code、提示词注入防御、Agent checkpoint）；从 2026 年 9 月起把博客写在自己的站点上，CSDN 的旧文保留但不再更新。
 ---

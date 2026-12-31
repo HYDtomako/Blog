@@ -9,10 +9,9 @@ export type TocItem = {
 export const TOC_MIN_HEADINGS = 2;
 
 const FENCED_CODE_RE = /```[\s\S]*?```/g;
-const INLINE_CODE_RE = /`[^`\n]+`/g;
 
 function stripCodeBlocks(markdown: string): string {
-	return markdown.replace(FENCED_CODE_RE, '').replace(INLINE_CODE_RE, '');
+	return markdown.replace(FENCED_CODE_RE, '');
 }
 
 function stripInlineMarkdown(text: string): string {

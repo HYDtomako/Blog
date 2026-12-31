@@ -4,6 +4,7 @@ description: 'From "the sub-agent faces the user itself", to "the main agent cal
 contentType: note
 pubDate: 2026-10-30T12:00:00+08:00
 slug: harness-smaller-heavier
+writingStatus: finished
 tags: [Agent, engineering practice]
 llmSummary: 'Read together with Anthropic''s "When to fold subagents into your main agent loop" and with the experience of building a personal agent and a qqbot, the claim is that a harness''s weight belongs on the descriptions, on the model''s continuity, and on end-to-end acceptance. The same capability has three places it can land (a sub-agent facing the user directly / the main agent calling the sub-agent with a tool / folded into a skill + a tool), and the more it is folded the smaller it gets and the heavier it gets. A boundary should be cut by whether the context needs the other parts, not by whose job it is. A sub-agent is kept only for the three scenes of context bloat, true parallelism, and conflicting tools. Dispatching code-writing to a background coding agent as a "one-shot worker" is not something folding applies to. The order of work is to build an end-to-end eval first, fold one at a time, and see which tasks flip.'
 ---

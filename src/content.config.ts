@@ -5,6 +5,7 @@ import { glob } from 'astro/loaders';
 import { docsSchema } from '@astrojs/starlight/schema';
 import { z } from 'astro/zod';
 import { siteConfig } from '../site.config.mjs';
+import { WRITING_STATUSES } from './i18n/types';
 import { SERIES_IDS } from './lib/series.mjs';
 
 /** Absolute content paths must be file:// URLs for Astro glob on Windows. */
@@ -78,6 +79,7 @@ const publicDocFields = z
 		updatedDate: z.coerce.date().optional(),
 		slug: z.string().min(1),
 		series: seriesField.optional(),
+		writingStatus: z.enum(WRITING_STATUSES).optional(),
 		tags: z.array(z.string()).default([]),
 		llmSummary: z.string().min(1),
 		seoImage: z.union([z.string().startsWith('/'), z.url()]).optional(),

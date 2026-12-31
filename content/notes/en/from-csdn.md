@@ -4,6 +4,7 @@ description: Twenty-odd posts later, the learning log moves to my own site — a
 contentType: note
 pubDate: 2026-09-24T21:00:00+08:00
 slug: from-csdn
+writingStatus: finished
 tags: [notes, writing]
 llmSummary: A summary of the CSDN period — Python, NumPy/pandas, data analysis, visualization, and a few competition projects first; then transformers, LLMs, and agents (tool calling, the agent loop, multi-agent setups, prompt / context / harness, Claude Code, prompt-injection defences, agent checkpoints). From September 2026 the blog lives on my own site; the old CSDN posts stay up but are no longer updated.
 ---

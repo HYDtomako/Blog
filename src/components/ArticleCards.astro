@@ -1,6 +1,7 @@
 ---
 import type { CollectionEntry } from 'astro:content';
 import Icon from './Icon.astro';
+import WritingStatusBadge from './WritingStatusBadge.astro';
 import { estimateReadingMinutes, formatArticleDate } from '../lib/articles';
 import { collectionTagHref, listSummary, tagSlug, type ListCollection } from '../lib/list-pages';
 import { localeFromPath } from '../lib/locale';
@@ -34,13 +35,20 @@ const UI = getSiteCopy(locale).ui;
 						{summary && <p class="post-excerpt">{summary}</p>}
 					</a>
 					<div class="post-footer">
-						<div class="post-meta">
-							{date && <time datetime={date}>{date}</time>}
-							<span>{UI.common.readingMinutes(estimateReadingMinutes(entry.body?.length ?? 0))}</span>
+						<div class="post-footer-left">
+							<div class="post-meta">
+								{date && <time datetime={date}>{date}</time>}
+								<span>{UI.common.readingMinutes(estimateReadingMinutes(entry.body?.length ?? 0))}</span>
+							</div>
+							{tags.length > 0 && (
+								<div class="post-tags">
+									{tags.map(({ name, href }) => <a href={href}>{name}</a>)}
+								</div>
+							)}
 						</div>
-						{tags.length > 0 && (
-							<div class="post-tags">
-								{tags.map(({ name, href }) => <a href={href}>{name}</a>)}
+						{entry.data.writingStatus && (
+							<div class="post-status">
+								<WritingStatusBadge status={entry.data.writingStatus} />
 							</div>
 						)}
 					</div>
@@ -125,20 +133,33 @@ const UI = getSiteCopy(locale).ui;
 		overflow-wrap: anywhere;
 	}
 
-	.post-footer,
+	.post-footer-left,
 	.post-meta,
 	.post-tags {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
 	}
 
 	.post-footer {
-		gap: 3px 18px;
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 8px 16px;
 		min-width: 0;
 		color: var(--muted);
 		font-size: 12px;
 		line-height: 1.45;
+	}
+
+	.post-footer-left {
+		gap: 3px 18px;
+		min-width: 0;
+	}
+
+	.post-status {
+		flex: none;
+		margin-inline-start: auto;
 	}
 
 	.post-meta {

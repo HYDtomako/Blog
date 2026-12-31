@@ -4,6 +4,9 @@ import type { GuestbookErrorCode } from '../scripts/guestbook';
 import type { LinksErrorCode } from '../scripts/links-sonar';
 import type { GuestbookAuthCopy } from '../scripts/guestbook-auth';
 
+export const WRITING_STATUSES = ['updating', 'disputed', 'finished'] as const;
+export type WritingStatus = (typeof WRITING_STATUSES)[number];
+
 export type UiCopy = {
 	nav: {
 		writing: string;
@@ -203,6 +206,7 @@ export type UiCopy = {
 		published: string;
 		updated: string;
 		readingMinutes: (n: number) => string;
+		writingStatus: Record<WritingStatus, string>;
 	};
 	stats: {
 		heading: string;

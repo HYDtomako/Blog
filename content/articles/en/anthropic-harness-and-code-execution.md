@@ -3,6 +3,7 @@ title: "A close reading of the Anthropic blog: from code execution to a long-run
 description: A close reading, along the line of the harness, of two Anthropic engineering posts — "Code execution with MCP" and "Effective harnesses for long-running agents" — on how an agent moves from "LLM + tools" toward "LLM + harness".
 contentType: article
 slug: anthropic-harness-and-code-execution
+writingStatus: finished
 pubDate: 2026-10-04T14:20:00+08:00
 tags: [Agent, Anthropic, MCP, Harness, long-running tasks]
 llmSummary: 'A close reading of two Anthropic engineering posts: "Code execution with MCP" and "Effective harnesses for long-running agents". The first is about using code execution to slim the context (progressive disclosure, processing data inside the sandbox, solidifying Skills). The second is about a handoff for a long-running agent across sessions (an initializer plus a coding agent, a feature list, git and a progress file, end-to-end tests). Together they point at one line of evolution: the agent moving from LLM + tools toward LLM + harness.'

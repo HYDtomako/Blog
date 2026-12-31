@@ -4,6 +4,7 @@ description: 从第一次面试的胆怯，到把八道题一条条补上：GQA�
 contentType: note
 pubDate: 2026-08-21T21:00:00+08:00
 slug: interview-questions
+writingStatus: finished
 tags: [随笔, 面试, Agent, LLM]
 llmSummary: 两三家小厂面试的复盘。项目一条是 agent、一条是 LLM，题目也落在这两处：GQA 为什么好（MHA 的维度表达、MQA 的 KV Cache、GQA 分 G 组的折中）、prompt 注入的三层防御（model / agent / 权限）、一百多用户并发时的显存与 CPU·内存争抢、多 agent 子任务卡死时的 timeout 与 scheduler、trace 观测字段与十个问题、摘要压缩丢信息的补法、高危审批要带哪些信息、checkpoint 按事件而非按 step 保存。
 ---

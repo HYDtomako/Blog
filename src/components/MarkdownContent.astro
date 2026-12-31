@@ -5,6 +5,7 @@ import ArticleToc from './ArticleToc.astro';
 import ArticleComments from './ArticleComments.astro';
 import PageStats from './PageStats.astro';
 import ScrollWaterBall from './ScrollWaterBall.astro';
+import WritingStatusBadge from './WritingStatusBadge.astro';
 import { siteConfig } from '../../site.config.mjs';
 import {
 	estimateReadingMinutes,
@@ -30,6 +31,7 @@ const {
 	title = 'Not Found',
 	tags = [],
 	series = undefined,
+	writingStatus = undefined,
 	pubDate = undefined,
 	updatedDate = undefined,
 } = data;
@@ -73,6 +75,12 @@ const showToc = shouldShowToc(tocItems);
         )}
         <span class="dot" aria-hidden="true"></span>
         <span>{UI.common.readingMinutes(readingMinutes)}</span>
+        {writingStatus && (
+          <>
+            <span class="dot" aria-hidden="true"></span>
+            <WritingStatusBadge status={writingStatus} />
+          </>
+        )}
       </div>
     </header>
 
@@ -125,6 +133,12 @@ const showToc = shouldShowToc(tocItems);
         )}
         <span class="dot" aria-hidden="true"></span>
         <span>{UI.common.readingMinutes(readingMinutes)}</span>
+        {writingStatus && (
+          <>
+            <span class="dot" aria-hidden="true"></span>
+            <WritingStatusBadge status={writingStatus} />
+          </>
+        )}
       </div>
       {tags.length > 0 && (
         <div class="tagrow article-tags">

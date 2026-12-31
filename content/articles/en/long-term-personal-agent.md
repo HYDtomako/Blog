@@ -4,6 +4,7 @@ description: 'From a QQ bot to a personal agent running on this machine: why I s
 contentType: article
 pubDate: 2026-10-18T14:36:00+08:00
 slug: long-term-personal-agent
+writingStatus: updating
 tags: [Agent, engineering practice]
 llmSummary: 'Inspired by joye''s site and by talk in a QQ group, I built a qqbot and a personal agent that runs on Telegram, and I have kept using both. The piece records the motive (not building for the sake of building; the standard is "will I still use it tomorrow"), how qb grew from basic Q&A to a scheduled class timetable and an entertainment mode, how qb and pa take different permissions and different degrees of letting go because their audiences differ, how pa connects through background scheduling to other coding agents and only reports the final result, the bridge between pa and qb, giving the agent an email and letting it register accounts on its own (the human still has to pass the human-verification check), design principles for the harness (more complex is not better; usable → used often → good to use), traps in the bridge layer (simulating understanding with keyword and probability matching rots as the requirements grow; once a capability is sucked into the bridge layer it is no longer composable or observable), and an answer on product positioning (the difference is not features; it is privately accumulated memory over time, and who the data belongs to).'
 ---

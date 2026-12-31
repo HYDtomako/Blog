@@ -4,6 +4,7 @@ description: From first-interview nerves to patching the gaps one by one — GQA
 contentType: note
 pubDate: 2026-08-21T21:00:00+08:00
 slug: interview-questions
+writingStatus: finished
 tags: [notes, interviews, Agent, LLM]
 llmSummary: A debrief of two or three interviews at small companies. The projects were one agent and one LLM, and the questions landed in the same two places — why GQA works (MHA's dimensional expressiveness, MQA's KV cache, GQA as the middle ground), three layers of prompt-injection defence (model / agent / permissions), VRAM and CPU-and-memory contention with a hundred-plus concurrent users, what to do when a sub-agent gets stuck (timeouts and a scheduler), which fields a trace should observe and the ten questions it must answer, recovering information lost in summary compression, what a high-risk approval prompt has to show, and saving checkpoints by event rather than per step.
 ---

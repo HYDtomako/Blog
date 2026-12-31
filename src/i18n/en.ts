@@ -206,6 +206,11 @@ export const en: UiCopy = {
 		published: 'Published',
 		updated: 'Updated',
 		readingMinutes: (n) => `${n} min read`,
+		writingStatus: {
+			updating: 'Updating',
+			disputed: 'Disputed',
+			finished: 'Finished',
+		},
 	},
 	stats: {
 		heading: 'Site stats',

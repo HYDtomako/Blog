@@ -4,6 +4,7 @@ description: 先记下上周那场 Agent harness 面试，再顺着主循环导�
 contentType: note
 pubDate: 2026-11-23T21:00:00+08:00
 slug: pi-source-learning-note
+writingStatus: finished
 tags: [学习笔记, Agent, Pi, 源码阅读]
 llmSummary: 上周周末一场 Agent harness 研发岗的 CEO 面试，代码拷问没接住，面试官建议看源码。这篇先写面试过程，再顺着一张 runloop 导图，按外循环、内循环和结束出口记下目前对 Pi 流程和设计的理解。源码还没有全部看完。
 ---

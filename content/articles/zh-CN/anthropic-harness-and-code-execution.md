@@ -3,6 +3,7 @@ title: Anthropic 博客精读：从代码执行到长程 harness
 description: 沿 harness 这条线精读 Anthropic 工程博客两篇——《Code execution with MCP》与《Effective harnesses for long-running agents》，看 agent 如何从“LLM + 工具”走向“LLM + harness”。
 contentType: article
 slug: anthropic-harness-and-code-execution
+writingStatus: finished
 pubDate: 2026-10-04T14:20:00+08:00
 tags: [Agent, Anthropic, MCP, Harness, 长程任务]
 llmSummary: "精读 Anthropic 工程博客两篇：《Code execution with MCP》与《Effective harnesses for long-running agents》。前篇讲用代码执行给上下文瘦身（渐进披露、沙箱内处理数据、Skills 固化），后篇讲长程 agent 跨 session 的交接方案（initializer + coding agent、特征清单、git/progress、端到端测试）。两篇共同指向一条演进线：agent 从 LLM + 工具走向 LLM + harness。"

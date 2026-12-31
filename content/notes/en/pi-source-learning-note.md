@@ -4,6 +4,7 @@ description: First the Agent harness interview from last weekend, then the Pi ma
 contentType: note
 pubDate: 2026-11-23T21:00:00+08:00
 slug: pi-source-learning-note
+writingStatus: finished
 tags: [notes, Agent, Pi, source reading]
 llmSummary: Last weekend I interviewed with the CEO of a company building its own agent framework, for an Agent harness role. I struggled when questions landed on code. This note starts with that interview, then follows a runloop mind map — outer loop, inner loop, and the exits — to record the Pi flow and design I can explain so far. I have not finished reading all of the source.
 ---

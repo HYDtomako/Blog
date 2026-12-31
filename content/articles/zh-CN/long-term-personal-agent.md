@@ -4,6 +4,7 @@ description: 从 QQ 机器人做到跑在本机的 personal agent，记下为什
 contentType: article
 pubDate: 2026-10-18T14:36:00+08:00
 slug: long-term-personal-agent
+writingStatus: updating
 tags: [Agent, 工程实践]
 llmSummary: 从 QQbot 到本机 personal agent 的完整过程：动手的标准是「明天还会不会用」，一路加能力、踩过桥接层的坑，最后落到 harness 设计原则和产品定位上。
 ---

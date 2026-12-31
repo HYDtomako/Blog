@@ -3,6 +3,7 @@ title: Anthropic 博客精读：构建有效 Agent 的三次表态
 description: 精读 Anthropic 工程博客三篇，看焦点如何从“要不要上 agent”转移到“系统的上下文本身”。
 contentType: article
 slug: anthropic-agent-engineering-three-essays
+writingStatus: finished
 pubDate: 2026-10-03T10:20:00+08:00
 tags: [Agent, Anthropic, 上下文工程, 多Agent]
 llmSummary: 精读 Anthropic 工程博客三篇：《Building effective agents》《How we built our multi-agent research system》《Effective context engineering for AI agents》。按“演化线”整理——上篇工具与编排模式、中篇多 Agent 系统的工程实现、下篇上下文工程，末尾归纳三次表态。

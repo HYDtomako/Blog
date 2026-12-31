@@ -3,6 +3,7 @@ title: "A close reading of the Anthropic blog: three statements on building effe
 description: A close reading of three Anthropic engineering posts, watching the focus move from "whether to use an agent at all" onto "the context of the system itself".
 contentType: article
 slug: anthropic-agent-engineering-three-essays
+writingStatus: finished
 pubDate: 2026-10-03T10:20:00+08:00
 tags: [Agent, Anthropic, context engineering, multi-agent]
 llmSummary: 'A close reading of three Anthropic engineering posts: "Building effective agents", "How we built our multi-agent research system", and "Effective context engineering for AI agents". Arranged along a line of evolution — the first essay on tools and orchestration patterns, the middle essay on the engineering of a multi-agent system, the last essay on context engineering — and the ending sums up the three statements.'
